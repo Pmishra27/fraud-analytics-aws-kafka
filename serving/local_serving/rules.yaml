@@ -1,0 +1,14 @@
+# serving/local_serving/rules.yaml
+global:
+  default_threshold: 0.82
+segments:
+  - when: "channel == 'UPI' and amount <= 2000"
+    threshold: 0.90
+  - when: "channel == 'CARD' and amount > 100000"
+    threshold: 0.70
+hard_blocks:
+  - rule: "geo_country != 'IN' and amount > 250000"
+    reason: "HighValueOffshore"
+stepups:
+  - rule: "amount > 50000 and channel in ['UPI','NETBANKING']"
+    reason: "HighValueOTP"

@@ -1,0 +1,16 @@
+FROM apache/airflow:2.9.3
+
+# Copy pinned deps that we bake into the image
+COPY airflow/requirements.txt /opt/airflow/requirements.txt
+COPY airflow/constraints.txt  /opt/airflow/constraints.txt
+
+# Install once at build time (no backtracking on every boot)
+#RUN pip install --no-cache-dir -r /opt/airflow/requirements.txt
+
+# Use constraints to force the compatible graph
+RUN pip install --no-cache-dir -r /opt/airflow/requirements.txt -c /opt/airflow/constraints.txt
+
+
+# Ensure user-level site-packages is on the path at runtime
+ENV PYTHONPATH="/home/airflow/.local/lib/python3.12/site-packages:/opt/airflow"
+ENV PYTHONNOUSERSITE=""

@@ -1,0 +1,52 @@
+@startuml
+skinparam linetype ortho
+skinparam shadowing false
+skinparam nodeMargin 15
+skinparam defaultFontName Courier
+
+title Fraud Analytics Project Workflow
+
+actor Developer
+
+Developer --> "Dev / Trigger\n(git / CI / PR)"
+
+"Dev / Trigger\n(git / CI / PR)" --> "Data Simulation / Batch\n(data/ & simulation/)"
+
+"Data Simulation / Batch\n(data/ & simulation/)" --> KafkaBroker: "Publish to Kafka"
+
+init -> KafkaBroker: "Create topics\n(init/create-topics.sh)"
+
+KafkaBroker --> "Streaming Feature Updater\n(streaming/feature_updator.py)"
+
+"Data Simulation / Batch\n(data/ & simulation/)" --> "Batch Training\n(training/*.py)"
+
+"Batch Training\n(training/*.py)" --> MLflow: "Track experiments\n(mlruns, mlflow.db)"
+"Batch Training\n(training/*.py)" --> Artifacts: "Store artifacts\n(artifacts/xgb_model.json)"
+
+"Streaming Feature Updater\n(streaming/feature_updator.py)" --> "Feature Store\n(features/)"
+
+Artifacts --> "Model Registry\n(model_register.py)"
+"Model Registry\n(model_register.py)" --> "Promote to Production\n(promote_to_production.py)"
+
+"Promote to Production\n(promote_to_production.py)" --> "Serving / Model Server\n(serving/)"
+
+"Serving / Model Server\n(serving/)" --> UI: "APIs / UI\n(ui/, live/)"
+
+"Serving / Model Server\n(serving/)" --> Graph: "Neo4j Graph\n(graph/neo4j_writer.py)"
+
+"Serving / Model Server\n(serving/)" --> Alert: "Alert Proxy\n(serving/alert_proxy)"
+
+Alert --> UI
+
+"Monitoring & Observability\n(monitoring/)" --> Prometheus
+Prometheus --> Grafana: "Visualize metrics\n(grafana/)"
+
+"Airflow / Orchestration\n(airflow/, orchestration/dags)" --> "Scheduled Pipelines\n(batch + streaming + monitoring)"
+
+"Infra / Deployment\n(docker-compose, terraform)" --> "Airflow / Orchestration\n(airflow/, orchestration/dags)"
+"Infra / Deployment\n(docker-compose, terraform)" --> "Serving / Model Server\n(serving/)"
+
+"Feature Store\n(features/)" --> "Batch Training\n(training/*.py)"
+"Feature Store\n(features/)" --> "Serving / Model Server\n(serving/)"
+
+@enduml

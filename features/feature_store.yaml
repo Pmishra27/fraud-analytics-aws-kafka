@@ -1,0 +1,12 @@
+project: fraud_demo
+provider: local
+registry: data/feast/registry.db
+
+online_store:
+  type: redis
+  connection_string: "redis:6379,db=1"   # ✅ this format your build accepts
+
+offline_store:
+  type: file
+
+entity_key_serialization_version: 3

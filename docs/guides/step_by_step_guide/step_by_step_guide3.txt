@@ -1,0 +1,124 @@
+Step1-Update docker-compose.yaml
+
+step2-Start stack afresh
+
+# From repo root (where docker-compose.yml lives)
+docker compose down -v
+docker compose pull
+docker compose up -d
+docker compose ps
+--------------------------------------------
+
+docker compose down -v
+docker compose up -d
+---------------------------------------
+
+step3-Run simulator inside feature_updator:
+
+docker compose exec feature_updator python /app/simulation/send_payment.py --rate 5 --limit 200
+
+docker compose exec -T feature_updator python /app/simulation/send_payment.py --rate 5 --limit 100
+
+
+Step4:verify
+
+# Kafka last few msgs
+docker compose exec feature_updator kcat -b kafka:9092 -t txn.payments.v1 -C -o -3 -e || true
+
+# Redis features
+docker compose exec redis redis-cli KEYS "account_txn_stats:*" | head
+ACC=$(docker compose exec redis redis-cli KEYS "account_txn_stats:*" | head -n1)
+docker compose exec redis redis-cli HGETALL "$ACC"
+
+Step5- Tail the feature_updator logs
+
+docker compose logs -f feature_updator
+
+Step6: Or if you want to filter only important lines (consumed, Redis, Feast pushes, errors):
+docker compose logs -f feature_updator | grep -E "consumed|redis|feast|error|pushed"
+
+step7: What you should see
+
+Messages like:
+
+[INFO] Consumed txn_id=... account_id=... amount=...
+[INFO] Updated Redis key account_txn_stats:97d11854
+[INFO] Pushed features to Feast for account_id=97d11854
+
+step8:Sanity checks after simulator finishes
+
+# Redis: check some features
+docker compose exec redis redis-cli KEYS "account_txn_stats:*" | head
+ACC=$(docker compose exec redis redis-cli KEYS "account_txn_stats:*" | head -n1)
+docker compose exec redis redis-cli HGETALL "$ACC"
+
+# Kafka: confirm messages landed
+docker compose exec feature_updator kcat -b kafka:9092 -t txn.payments.v1 -C -o -3 -e || true
+
+
+#*************************************************************************************
+Full pipeline
+**************************************************************************************
+
+1) Open four terminals (or tmux panes)
+
+T1: run simulator
+
+T2: tail feature_updator
+
+T3: tail risk_orchestrator
+
+T4: tail alert_proxy (and query Postgres + /alerts
+
+2)T1 — Simulator (inside feature_updator)
+docker compose exec feature_updator python /app/simulation/send_payment.py --rate 5 --limit 200
+
+
+3)T2 — Feature Updator logs
+docker compose logs -f feature_updator | grep -E "consum|redis|feast|push|error|warn" --color=auto
+
+Look for: “Consumed …”, “Updated Redis key …”, “Pushed to Feast …”.
+
+4.)T3 — Risk Orchestrator logs
+
+docker compose logs -f risk_orchestrator | grep -E "decision|SOFT_BLOCK|HARD_BLOCK|publish|error|warn" --color=auto
+
+
+Look for: lines indicating a decision/action and DB write/publish (e.g., “wrote decision … action=SOFT_BLOCK …”).
+
+If you want to watch multiple services in one stream:
+docker compose logs -f feature_updator risk_orchestrator alert_proxy
+
+5)T4 — Alert Proxy logs + DB & API checks
+a) Tail alert proxy
+
+docker compose logs -f alert_proxy | grep -E "GET /alerts|POST|error|warn" --color=auto
+
+b) Verify decisions landed in Postgres
+
+docker compose exec postgres psql -U $POSTGRES_USER -d $POSTGRES_DB \
+  -c "SELECT txn_id, account_id, action, score, decision_ts FROM decisions ORDER BY decision_ts DESC LIMIT 10;"
+
+c) Read latest alerts via REST
+
+# Replace ${ALERT_PROXY_PORT} with your mapped port if not set; default in your compose is the env var
+curl -s "http://localhost:${ALERT_PROXY_PORT:-9000}/alerts?limit=10" | jq .
+
+# Replace ${ALERT_PROXY_PORT} with your mapped port if not set; default in your compose is the env var
+curl -s "http://localhost:${ALERT_PROXY_PORT:-9000}/alerts?limit=10" | jq .
+
+d)(Optional) Also watch Rules API (rule changes / seeds)
+
+docker compose logs -f rules_api | grep -E "rule|seed|update|error|warn" --color=auto
+
+
+#**************************************************************************************
+Handy Commands and tools
+**************************************************************************************
+1.Installing libraries inside container without rebuild
+
+Quick fix (right now, without rebuild)
+
+Install both packages inside the running container:ex installing faker and fastavro inside container feature_updator
+
+docker compose exec feature_updator pip install faker fastavro

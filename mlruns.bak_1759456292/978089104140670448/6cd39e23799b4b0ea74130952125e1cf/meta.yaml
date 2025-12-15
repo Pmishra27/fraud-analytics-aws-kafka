@@ -1,0 +1,14 @@
+artifact_uri: file:///mnt/c/Users/Hp/Preplaced/Fraud-Analytics-Bank/fraud-analytics-aws-kafka/mlruns/978089104140670448/6cd39e23799b4b0ea74130952125e1cf/artifacts
+end_time: 1759455014853
+entry_point_name: ''
+experiment_id: '978089104140670448'
+lifecycle_stage: active
+run_id: 6cd39e23799b4b0ea74130952125e1cf
+run_name: chill-trout-906
+source_name: ''
+source_type: 4
+source_version: ''
+start_time: 1759455014231
+status: 3
+tags: []
+user_id: rangammishra

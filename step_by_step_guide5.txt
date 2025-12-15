@@ -1,0 +1,84 @@
+# 1. Start stack
+docker compose up -d
+
+# 2. Send 100 events (normal traffic)
+docker compose exec -T feature_updator python simulation/send_payment.py --rate 5 --limit 100
+
+# 3. Force 1 risky txn
+docker compose exec -T feature_updator python simulation/send_payment.py --amount 45000 --geo-velocity 1200 --device-change 0.7 --limit 1
+
+# 4. Verify orchestrator logs
+docker compose logs -f risk_orchestrator
+
+# 5. Check decisions in DB
+docker compose exec postgres psql -U fraud -d frauddb -c "SELECT txn_id, account_id, action, score, decision_ts FROM decisions ORDER BY decision_ts DESC LIMIT 10;"
+
+# 6. Query alerts API
+curl -s "http://localhost:9000/alerts?limit=10" | jq .
+
+# 7. Open UI (browser)
+http://localhost:8501
+
+
+#***********************************************************************************
+
+Visual flow chat
+
+                         ┌────────────────────────────────────────────────────┐
+(1) Simulator            │ docker compose exec feature_updator                │
+send_payment.py ───────► │  python simulation/send_payment.py ...             │
+(rate/limit/overrides)   └───────────────┬────────────────────────────────────┘
+                                         │ JSON txn (validated by Avro)
+                                         ▼  topic=txn.payments.v1
+                                ┌───────────────────────────────┐
+                                │     Kafka (kafka:9092)        │
+                                │  txn.payments.v1 (ingest)     │
+                                └───────┬───────────┬───────────┘
+                                        │           │
+                                        │           │ rules.config.v1 (from Rules API)
+                                        │           ▼
+                       ┌────────────────┴──────┐   ┌──────────────────────────────┐
+(2) Feature Updator    │  feature_updator      │   │        Rules API (9001)      │
+consumes txn,          │  - updates Redis      │   │  GET/POST /rules (YAML/JSON) │
+computes features ───► │  - pushes to Feast    │   │  Publishes rules to Kafka    │
+                       └──────────┬────────────┘   └────────────┬─────────────────┘
+                                  │ Redis:6379 (db=0,1)         │
+                                  ▼                             │
+                           ┌──────────────┐                     │
+                           │   Redis      │◄────────────────────┘
+                           │  online feats│   key: rules:current
+                           └──────┬───────┘
+                                  │
+                                  │ features lookup (optional)
+                                  ▼
+(3) Risk Orchestrator      ┌──────────────────────────────────────────────────┐
+consumes from Kafka ─────► │ risk_orchestrator (9002)                         │
+applies rules + risk       │ - reads rules from Redis                         │
+persists alerts/decisions  │ - evaluates: amount_min, geo_velocity, device    │
+                           │ - INSERT edd_exception_event (Postgres)          │
+                           │ - VIEW decisions (txn_id, action, score, ts)     │
+                           │ - produces alerts.v1 (Kafka)                      │
+                           └───────────────┬──────────────────────────────────┘
+                                           │
+                                           │  INSERTs
+                                           ▼
+                                   ┌───────────────┐
+                                   │  Postgres     │
+                                   │  frauddb      │
+                                   │  - edd_exception_event
+                                   │  - VIEW decisions
+                                   └───────┬───────┘
+                                           │
+                                           │ REST (read)
+                                           ▼
+(4) Alert Proxy API              ┌────────────────────────────┐
+exposes alerts/metrics ────────► │  alert_proxy (9000)        │
+GET /alerts?limit=...            │  /alerts  /kpi             │
+                                 └───────────┬────────────────┘
+                                             │ HTTPS (browser)
+                                             ▼
+(5) Live Ops UI                  ┌──────────────────────────────┐
+shows scores/flags/table ──────► │  Streamlit UI (8501)         │
+                                 │  polls alert_proxy /alerts   │
+                                 │  displays risk, flags, fields│
+                                 └──────────────────────────────┘

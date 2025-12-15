@@ -1,0 +1,11 @@
+# serving/neo4j-sink/requirements.txt
+
+# Core
+psycopg2-binary==2.9.9     # Postgres connector
+neo4j==5.20.0              # Official Neo4j Python driver
+confluent-kafka==2.5.0     # Kafka consumer/producer client
+
+# Utils
+python-dotenv==1.0.1       # Load env vars if needed
+
+prometheus-client>=0.20.0

@@ -1,0 +1,32 @@
+groups:
+- name: fraud-quality
+  rules:
+  - alert: DataQualityLow
+    expr: fraud_data_quality_score{job="node",instance="node-exporter:9100"} < 0.95
+    for: 10m
+    labels: {severity: warning}
+    annotations: {summary: "DQ score below 0.95 for 10m"}
+
+  - alert: DataFreshnessStale
+    expr: (time() - fraud_dq_last_ingest_ts_seconds{job="node",instance="node-exporter:9100"}) > 3600
+    for: 10m
+    labels: {severity: critical}
+    annotations: {summary: "Data freshness > 60 minutes"}
+
+  - alert: OfflineDataDriftHigh
+    expr: fraud_offline_drift_share{job="node",instance="node-exporter:9100"} > 0.2
+    for: 15m
+    labels: {severity: warning}
+    annotations: {summary: "Share of drifted columns > 20%"}
+
+  - alert: TargetDriftDetected
+    expr: fraud_target_drift_flag{job="node",instance="node-exporter:9100"} > 0
+    for: 5m
+    labels: {severity: critical}
+    annotations: {summary: "Target drift flagged"}
+
+  - alert: OnlineParityBroken
+    expr: fraud_parity_ok{job="node",instance="node-exporter:9100"} == 0
+    for: 5m
+    labels: {severity: critical}
+    annotations: {summary: "Online vs Offline parity mismatch"}

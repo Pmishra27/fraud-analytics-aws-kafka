@@ -1,0 +1,619 @@
+Step1:Create conda virtual environment named frdanlyenv
+      conda create --prefix fradanlyenv
+
+Step c2:Activate conda environment
+        conda activate fradalyenv
+
+step3:install pacakges libraries
+
+      pip install -r requirements.txt
+
+=================================================================================================
+.env structure
+=================================================================================================
+
+AWS_REGION=ap-south-1
+MODEL_URI=models:/fraud_xgb_prod/Production
+REDIS_HOST=localhost
+REDIS_PORT=6379
+KAFKA_BOOTSTRAP=localhost:9092
+DECISIONS_TOPIC=decisions.v1
+SCHEMA_REGISTRY_URL=http://localhost:8081
+#AWS credentials
+#Console Sign In User-https://851725169050.signin.aws.amazon.com/console
+#User_name-rangam_fraud_analytics
+#console password- 
+AWS_ACCESS_KEY_ID=
+AWS_SECRET_ACCESS_KEY=
+#s3_bucket_name=s3://fraud-analytics-bank-rangammishra-20250827070044
+CONFIG_YAML=C:/Users/Hp/Preplaced/Fraud-Analytics-Bank/fraud-analytics-aws-kafka/training/config.yaml
+MLFLOW_S3_BUCKET=fraud-analytics-bank-rangammishra-20250827070044
+AWS_DEFAULT_REGION=ap-south-1
+BACKEND_STORE_URI=sqlite:///mlflow.db
+MLFLOW_TRACKING_URI=http://localhost:5000
+ARTIFACT_ROOT=s3://fraud-analytics-bank-rangammishra-20250827070044/mlflow/
+MODEL_URI=models:/fraud_xgb_prod/Production
+########################################################################################################
+AWS CLI BOTO CHEATSHEET
+#######################################################################################################
+
+✅ AWS CLI + aws configure + Boto3 Cheatsheet
+-------------------------------------------------
+🔧 AWS Configuration Basics
+---------------------------------------------
+Command	                              Description
+aws configure	                        Launch interactive setup: enter Access Key, Secret, Region, and Output Format
+aws configure list	                  Show current configuration
+aws configure get region	            Get default region
+aws configure set region us-east-1	      Set region programmatically
+cat ~/.aws/credentials	                  View stored AWS credentials
+cat ~/.aws/config	                        View default region/output setup
+
+-----------------------------------------------------------------------------------------------
+☁️ AWS S3 Commands (AWS CLI)
+----------------------------------------------------------------------------------------------
+
+----------------------------------------------------------------------------------------------
+| Command                                                         | Description               |
+| --------------------------------------------------------------- | ------------------------- |
+| `aws s3 ls`                                                     | List all buckets          |
+| `aws s3 ls s3://<bucket>`                                       | List contents of a bucket |
+| `aws s3 cp file.txt s3://my-bucket/`                            | Upload file to S3         |
+| `aws s3 cp s3://my-bucket/file.txt .`                           | Download file from S3     |
+| `aws s3 sync ./data/ s3://my-bucket/data/`                      | Sync local folder to S3   |
+| `aws s3 rm s3://my-bucket/file.txt`                             | Delete a file from S3     |
+| `aws s3api create-bucket --bucket my-bucket --region us-east-1` | Create new bucket         |
+| `aws s3api delete-bucket --bucket my-bucket`                    | Delete bucket             |
+| `aws s3api get-bucket-location --bucket my-bucket`              | Get bucket region         |
+----------------------------------------------------------------------------------------------
+-------------------------------------------------------------------------------------------------------------
+
+🛡️ IAM & Credentials (Optional CLI)
+---------------------------------------------------------------------------------------------------
+------------------------------------------------------------------------------
+| Command                                  | Description                     |
+| ---------------------------------------- | ------------------------------- |
+| `aws sts get-caller-identity`            | Verify who you are logged in as |
+| `aws iam list-users`                     | List IAM users                  |
+| `aws iam create-user --user-name <name>` | Create new IAM user             |
+| `aws iam attach-user-policy`             | Attach policy to user           |
+------------------------------------------------------------------------------
+
+
+
+
+      
+############################################################################################################
+S3 Bucket Management
+############################################################################################################
+List all Buckets
+
+Category	                              Action	                              Command
+Bucket Management	                        List all buckets	                        aws s3 ls
+                                          Create a new bucket	                  aws s3 mb s3://my-new-bucket
+                                          Delete an empty bucket	                  aws s3 rb s3://my-bucket
+                                          Delete bucket + contents	            aws s3 rb s3://my-bucket --force
+
+Object Management	                        List objects in bucket	                  aws s3 ls s3://my-bucket
+                                          List objects recursively	            aws s3 ls s3://my-bucket --recursive
+                                          Upload a file	                        aws s3 cp ./local_file.txt s3://my-bucket/path/file.txt
+                                          Upload a folder (recursive)	            aws s3 cp ./local_folder s3://my-bucket/path/ --recursive
+                                          Download a file	                        aws s3 cp s3://my-bucket/path/file.txt ./local_file.txt
+                                          Download a folder (recursive)	            aws s3 cp s3://my-bucket/path/ ./local_folder --recursive
+                                          Sync local → S3	                        aws s3 sync ./local_folder s3://my-bucket/path/
+                                          Sync S3 → local	                        aws s3 sync s3://my-bucket/path/ ./local_folder
+                                          Delete a single file	                  aws s3 rm s3://my-bucket/path/file.txt
+                                          Delete all under prefix	                  aws s3 rm s3://my-bucket/mlflow/1/ --recursive
+
+Debugging / Info	                        Check object metadata	                  aws s3api head-object --bucket my-bucket --key path/file.txt
+                                          Get bucket region	                        aws s3api get-bucket-location --bucket my-bucket
+                                          Get bucket policy	                        aws s3api get-bucket-policy --bucket my-bucket
+
+Permissions & Access	                  Set bucket policy	                        aws s3api put-bucket-policy --bucket my-bucket --policy file://policy.json
+                                          Make bucket public	                  aws s3api put-bucket-acl --bucket my-bucket --acl public-read
+                                          Enable versioning	                        aws s3api put-bucket-versioning --bucket my-bucket --versioning-configuration Status=Enabled
+Housekeeping	                        Delete old artifacts (manual)	            aws s3 rm s3://my-bucket/mlflow/ --recursive
+                                          Long-term cleanup (lifecycle rule)	       Configure lifecycle policy via console/CLI (auto-delete or archive)
+
+=========================================================================================================================
+WorkFlow Chart
+=========================================================================================================================
+
+ ┌──────────────┐
+ │  ZOOKEEPER   │
+ │ (Metadata)   │
+ └─────┬────────┘
+       │
+       ▼
+ ┌──────────────┐
+ │    KAFKA     │
+ │ Broker/Topic │
+ └─────┬────────┘
+       │
+       ▼
+ ┌──────────────┐
+ │ Kafka Python │
+ │  Producer    │
+ │ (Transaction │
+ │  Stream Sim) │
+ └─────┬────────┘
+       │
+       ▼
+ ┌──────────────┐
+ │  FastAPI     │<────────────────────────────────────────────--┐
+ │ Ingest API   │                                               │
+ └─────┬────────┘                                               │
+       │                                                        │
+       ▼                                                        │
+ ┌──────────────┐             ┌────────────────────┐            │
+ │ Redis Cache  │◄────────────┤  Feature Store     │◄─------┐   │
+ └─────┬────────┘             └────────────────────┘        │   │
+       │                                             ┌------▼───▼┐       
+       │                                      ┌──────┤ MLflow    │
+       ▼                                      │      │ Model     │
+ ┌──────────────┐             ┌────────────┐  │      │ Serve     │
+ │ Feature Gen  │────────────►│  Feature   ├──┘      └──────▲--- ┘
+ │  Engine      │             │  Vector    │                |
+ └──────────────┘             └────┬───────┘                │
+                                   │                        │
+                                   ▼
+                                                            │
+                        ┌────────────────────┐              │
+                        │ XGBoost Scoring API│─────────────-|
+                        │  (MLflow Model)    │
+                        └─────────┬──────────┘
+                                  ▼
+                       ┌─────────────────────────┐
+                       │  Response: Fraud/Not?   │
+                       └─────────────────────────┘
+-------------------------------------------------------------------
+
+                                   ┌────────────────────┐
+                                   │    ZOOKEEPER       │
+                                   │  (Metadata Master) │
+                                   └─────────┬──────────┘
+                                             │
+                      Keeps Kafka clusters   ▼
+                         coordinated   ┌───────────────┐
+                                       │     KAFKA     │
+                                       │ (Broker/Topic │
+                                       │ txn.payments) │
+                                       └──────┬────────┘
+                                              │
+        Feeds transaction events →────────────┘
+                                              ▼
+                           ┌────────────────────────────┐
+                           │ KAFKA PYTHON PRODUCER      │
+                           │ (Simulated Txn Generator)  │
+                           └────────────┬───────────────┘
+                                        │
+                          Sends JSON txn to FastAPI:
+                         {"account_id": "a1", ...}
+                                        ▼
+                         ┌────────────────────────┐
+                         │       FASTAPI          │
+                         │  (Fraud Inspector API) │
+                         └────────┬────┬──────────┘
+                                  │    │
+                                  │    └────────────────┐
+                                  ▼                     │
+                ┌────────────────────────────┐          │
+                │        REDIS CACHE         │          │
+                │ (Recent txn stats & count) │          │
+                └────────────┬───────────────┘          │
+                             ▼                          │
+                  ┌────────────────────┐                │
+                  │ FEATURE GENERATION │                │
+                  │ (zscore, dev.div.) │                │
+                  └────────────┬───────┘                │
+                               ▼                        │
+                 ┌────────────────────────────┐         │
+                 │   MODEL FEATURE VECTOR     │         │
+                 │   { amount, acct_age, ... }│         │
+                 └────────────┬───────────────┘         │
+                              ▼                         │
+                ┌────────────────────────────┐          │
+                │     MLFLOW MODEL SERVER    │◄─────────┘
+                │     (XGBoost Classifier)   │
+                └────────────┬───────────────┘
+                             ▼
+            ┌──────────────────────────────────┐
+            │  🚨 RESPONSE: FRAUD or NOT FRAUD │
+            │  { result: "fraud", score: 0.91 }│
+            └──────────────────────────────────┘
+
+--------------------------------------------------------------------
+FastAPI and Redis Interactions
+--------------------------------------------------------------------
+
+                         ┌────────────────────────────┐
+                         │   FASTAPI RECEIVES TXN     │
+                         └─────────────┬──────────────┘
+                                       │
+                        Fetch account features from Redis
+                                       ▼
+        ┌────────────────────────────────────────────────────┐
+        │                    REDIS DATABASE                  │
+        └────────────────────────────────────────────────────┘
+                   ▲              ▲               ▲
+                   │              │               │
+                   │              │               │
+          ┌────────┘     ┌────────┘       ┌───────┘
+          ▼              ▼                ▼
+  ┌────────────┐  ┌────────────────┐  ┌─────────────────────────┐
+  │ acct:a1:   │  │ acct:a1:       │  │ acct:a1:                │
+  │ features   │  │ created_at     │  │ devices:set             │
+  └────────────┘  └────────────────┘  └─────────────────────────┘
+       │                │                       │
+       ▼                ▼                       ▼
+  txn_count_1h       acct_age_days     device diversity (7d)
+  txn_sum_1h          (calculated)        (via set length)
+
+                         ┌───────────────┐
+                         │ Feature Vector│
+                         └──────┬────────┘
+                                ▼
+                         ┌───────────────┐
+                         │ MLflow Scoring│
+                         └───────────────┘
+                                │
+                                ▼
+                      ┌─────────────────────┐
+                      │  Return fraud score │
+                      └─────────────────────┘
+
+--------------------------------------------------------------------
+
+
+ ┌───────────────────────────┐
+ │     FASTAPI RECEIVES TXN  │
+ └──────────────┬────────────┘
+                ▼
+      ┌──────────────────────┐
+      │  Redis GET: features │
+      │  Redis GET: devices  │
+      │  Redis GET: txn_1h   │
+      └────────────┬─────────┘
+                   ▼
+        ┌──────────────────────┐
+        │  Compute Aggregates  │
+        └────────────┬─────────┘
+                     ▼
+       ┌───────────────────────────┐
+       │ Redis LPUSH new txn       │
+       │ Redis SADD new device     │
+       │ Redis SET updated summary │
+       └───────────────────────────┘
+
+
+=================================================================================================
+Fraud Analytics Local Stack – Startup Order Cheat Sheet-zookeeper-kafka-Redis-FastAPI
+=================================================================================================
+
+      🖥️ WSL Side (Kafka / Zookeeper)
+      1. Start ZooKeeper (Terminal 1)
+
+      cd ~/kafka
+      bin/zookeeper-server-start.sh config/zookeeper.properties
+
+      2. Start Kafka Broker (Terminal 2)
+
+      Make sure your ~/kafka/config/server.properties has:Can be verified using nano ~/kafka/config/server.properties
+
+      listeners=PLAINTEXT://0.0.0.0:9092
+      advertised.listeners=PLAINTEXT://127.0.0.1:9092
+      delete.topic.enable=true
+
+      Then run:
+
+      cd ~/kafka
+      bin/kafka-server-start.sh config/server.properties
+
+      ✅ Verify it’s listening:
+
+      ss -ltnp | grep 9092
+
+      3. Create Topic (Terminal 3, only needed once)
+
+      kafka-topics.sh --bootstrap-server 127.0.0.1:9092 \
+      --create --topic decisions.v1 --partitions 3 --replication-factor 1
+
+      kafka-topics.sh --bootstrap-server 127.0.0.1:9092 --list
+     
+      You should see decisions.v1.
+
+      4. Start a Consumer (Terminal 4)
+
+      This will show decisions produced by the API in real time:
+
+      kafka-console-consumer.sh --bootstrap-server 127.0.0.1:9092 \
+      --topic decisions.v1 --from-beginning
+
+########################################################################################################################################
+Starting Redis
+########################################################################################################################################
+
+🔹 1. Running Redis in Git Bash
+Redis on Windows isn’t officially supported natively, so you usually run it in Docker or via WSL. But you can control it from Git Bash:
+============================
+If Redis is in Docker:
+============================
+docker run -d --name redis -p 6379:6379 redis:7
+----------
+Check:
+----------
+docker ps
+redis-cli -h 127.0.0.1 -p 6379 ping
+
+→ Should print PONG.
+============================
+If Redis is in WSL (Ubuntu):
+Start from your WSL terminal:
+============================
+sudo service redis-server start
+----------------------------
+Then from Git Bash you can still connect:
+redis-cli -h 127.0.0.1 -p 6379 ping
+----------------------------
+So: Git Bash can be your control terminal, but Redis itself must be Docker or WSL.
+
+======================================================================
+🔹 2. Running FastAPI in Git Bash
+======================================================================
+Yes, this works fine. Just activate your Conda/venv and run uvicorn
+
+# in project root
+conda activate ./frdanalyenv   # or source venv/Scripts/activate
+uvicorn serving.app:app --host 0.0.0.0 --port 8000 --reload
+---------------------------------------------------------------
+Git Bash handles this the same as PowerShell or CMD.
+
+Swagger will still be available at → http://127.0.0.1:8000/docs
+----------------------------------------------------------------
+Note:Sometime FastAPI may fail to connect Kafka in Git Bash.You can use WSL terminal for FastAPI.
+     Ensure pip FastAPI and uvicorn is installed
+====================================================================================================
+🔹 Recommended setup (clean separation)
+
+WSL terminals: ZooKeeper + Kafka broker + Kafka consumer.
+
+Git Bash terminals (Windows): Redis + FastAPI.
+
+Browser: Swagger for testing.
+
+That way, Git Bash = your Windows-side services, WSL = Linux-side services.
+
+Note:Sometime FastAPI fail to connect with Kafka in that case use WSL for Redis and FastAPI.
+     You need to open five WSL terminal at once to experiment
+.
+=============================================================================================================================================
+🗂️ Terminal Mapping – Fraud Analytics Stack
+=============================================================================================================================================
+Component	                         Where to Run	                  Command(s)
+ZooKeeper	                         WSL Terminal 1	                  cd ~/kafka     bin/zookeeper-server-start.sh config/zookeeper.properties
+Kafka Broker	                   WSL Terminal 2	                  cd ~/kafka     bin/kafka-server-start.sh config/server.properties
+
+Kafka Topic Mgmt (one-time)	       WSL Terminal 3	                  kafka-topics.sh --bootstrap-server 127.0.0.1:9092 --create --topic txn.payments.v1 --partitions 3 --replication-factor 1
+
+                                                                        kafka-topics.sh --bootstrap-server 127.0.0.1:9092 --create --topic decisions.v1 --partitions 3 --replication-factor 1
+                                                                        kafka-topics.sh --bootstrap-server 127.0.0.1:9092 --list
+                                                                        
+Kafka Consumer (watch decisions)	 WSL Terminal 4	                  kafka-console-consumer.sh --bootstrap-server 127.0.0.1:9092 --topic decisions.v1 --from-beginning
+Redis	                               Git Bash Terminal 1(Windows)	      If using Docker:  docker run -d --name redis -p 6379:6379 redis:7
+
+                                                                        Check: redis-cli -h 127.0.0.1 -p 6379 ping  → PONG
+
+                                                                        If using WSL service:
+                                                                        redis-server #To start Redis Server
+
+                                                                        sudo service redis-server start #To start Redis Server
+
+                                                                        redis-cli ping ->PONG #To check If redis is working and If Redis CLI is installed
+
+                                                                        ps aux | grep redis # To check redis services
+
+                                                                        ss -ltnp | grep 6379 #Check Port 6379 Listening
+
+                                                                        netstat -tlnp | grep 6379 #older system-Check Port 6379 Listening
+
+                                                                        sudo service redis-server status #To check redis server status
+
+                                                                        sudo apt update               #If cli is not found
+                                                                        sudo apt install redis-server
+
+
+
+
+starting Mlflow server               WSL (Ter4)                          mlflow server \
+                                                                        --backend-store-uri sqlite:///mlflow.db \
+                                                                        --default-artifact-root ./mlruns \
+                                                                        --host 0.0.0.0 \
+                                                                        --port 5000
+
+
+
+
+
+FastAPI (Uvicorn)	                  Git Bash Terminal 2 (Windows)	      conda activate ./frdanalyenv 
+                                                                        uvicorn serving.app:app --host 0.0.0.0 --port 8000 --reload
+Swagger UI	                        Browser	                        Open: http://127.0.0.1:8000/docs
+Health check                        Browser                             http://127.0.0.1:8000/health
+
+
+===========================================================================================================================================
+✅Workflow Summary
+===========================================================================================================================================
+
+1.Start ZooKeeper (WSL1).
+
+2.Start Kafka Broker (WSL2).
+
+3.(Only once) Create decisions.v1 topic (WSL3).
+
+4.Start a consumer on decisions.v1 (WSL4).
+
+5.Start Redis (Git Bash 1)/(WSL5)
+
+6.Start FastAPI (Git Bash 2)./(WSL6)
+
+7.Use Swagger UI in Browser to test /score.
+
+8.Watch consumer (WSL4) print out decision JSON.
+===============================================================================================================================================
+
+🛑 Shutdown Order Cheat Sheet – Fraud Analytics Stack
+🖥️ WSL (ZooKeeper + Kafka + Consumer)
+==============================
+1. Stop Kafka Consumer (WSL4)
+=============================
+Just press:
+Ctrl + C
+
+in the consumer terminal.
+============================
+2. Stop Kafka Broker (WSL2)
+============================ 
+
+If you started with bin/kafka-server-start.sh ..., press:
+Ctrl + C
+
+Or run in another WSL terminal:
+
+bin/kafka-server-stop.sh
+
+===========================
+3. Stop ZooKeeper (WSL1)
+==========================
+Same way:
+Ctrl + C
+
+or:
+bin/zookeeper-server-stop.sh
+
+🖥️ Windows (Git Bash)
+4. Stop FastAPI (Uvicorn) (Git Bash 2)
+
+Ctrl + C
+
+Look for Application shutdown complete. in logs.
+=======================================================
+5. Stop Redis (Git Bash 1)
+=======================================================
+If using Docker:
+
+docker stop redis
+docker rm redis    # optional cleanup
+
+If using WSL service:
+
+sudo service redis-server stop
+==========================================================
+✅ Clean Verification
+========================================================
+In WSL
+------------------------------------
+
+Check no Java (Kafka/ZooKeeper) left:
+
+ps aux | grep java
+
+Should only show the grep line.
+
+In Windows Git Bash
+
+Check no uvicorn/python left:
+tasklist | grep python
+
+Check Redis (if not Dockerized):
+
+tasklist | grep redis
+
+Docker check (if you used Docker Redis)
+
+docker ps
+
+Should be empty.
+
+===========================================================================
+🔁 Restart Flow Reminder
+==========================================================================
+
+Start ZooKeeper → Kafka → Consumer (WSL).
+
+Start Redis → FastAPI (Git Bash)/(WSL)
+
+Test in Swagger.
+
+Watch decisions in Kafka Consumer.
+===============================================================================
+
+
+
+#####################################################################################################################
+MLFLOW
+####################################################################################################################
+
+🧩 Core concepts (at a glance)
+
+Piece	                                    What it stores	                                    Typical location	                                    Notes
+Backend store	      Metadata (experiments, runs, params, metrics, tags, registry)	sqlite:///mlflow.db (dev) or postgresql://… (team/prod)	mlflow.db is just SQLite metadata.
+Artifact store	      Heavy files (models, plots, reports, configs)	                  ./mlruns (local) or s3://<bucket>/mlflow/ (cloud)	      Set when experiment is created or via --default-artifact-root.
+Experiment	            Named grouping of runs	                                          In backend store	                                          Has a fixed artifact_location once created.
+Run	                  Single training/ evaluation execution	                        Backend + artifacts	                                    Has its own artifact URI <artifact_root>/<exp_id>/<run_id>/artifacts/.
+Model Registry	      Named models + versions + stages	                              Backend + artifacts	                                    Stages: None, Staging, Production, Archived.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+======================================================================================
+PORT MANAGEMENT Cheatshet
+======================================================================================
+| 🧩 Task                                    | 🐧 Bash / WSL / Linux                                   | 💻 PowerShell                                                           | 🪟 CMD (Command Prompt)                   |                                               |                |                 |
+| ------------------------------------------ | ------------------------------------------------------- | ----------------------------------------------------------------------- | ----------------------------------------- | --------------------------------------------- | -------------- | --------------- |
+| **Check if port is listening (e.g. 6379)** |  ss -ltnp                                              | grep 6379`<br>or`netstat -tlnp                                          | grep 6379\`                               | `Get-NetTCPConnection -LocalPort 6379`        | \`netstat -aon | findstr :6379\` |
+| **List all listening ports**               |  ss -tuln or netstat -tuln                              | `Get-NetTCPConnection -State Listen`                                    | \`netstat -an                             | find "LISTENING"\`                            |                |                 |
+| **Find process using port**                |  lsof -i :<port> or fuser <port>/tcp                    | `Get-Process -Id (Get-NetTCPConnection -LocalPort 8000).OwningProcess`  | \`netstat -aon                            | findstr :8000`+`tasklist /FI "PID eq <PID>"\` |                |                 |
+| **Kill process on port (e.g. 8000)**       |  fuser -k 8000/tcp` <br>or `kill -9 $(lsof -t -i:8000)` | `Stop-Process -Id (Get-NetTCPConnection -LocalPort 8000).OwningProcess` | `taskkill /PID <PID> /F`                  |                                               |                |                 |
+| **Start simple HTTP server (port 8000)**   |  python3 -m http.server 8000`                           | `python -m http.server 8000`                                            | `python -m http.server 8000`              |                                               |                |                 |
+| **Check if port is open remotely**         |  nc -zv <host> <port>` or `telnet <host> <port>`        | `Test-NetConnection -ComputerName <host> -Port <port>`                  | `telnet <host> <port>`                    |                                               |                |                 |
+| **Scan open ports (basic)**                |  nmap <host>` (requires nmap)                           | `nmap <host>` (if nmap installed)                                       | Use online tools or install nmap manually |                                               |                |                 |
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------

@@ -1,0 +1,46 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  # Node exporter on the host/container
+  - job_name: node
+    static_configs:
+      - targets: ['node-exporter:9100']
+
+  # Scrape Prometheus itself (health)
+  - job_name: prometheus
+    static_configs:
+      - targets: ['prometheus:9090']
+
+  # === App services (FastAPI/Starlette) ===
+  # If your apps expose /metrics via prometheus_client
+  - job_name: rules_api
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['rules_api:8000']
+
+  - job_name: alert_proxy
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['alert_proxy:8000']
+
+  - job_name: risk_orchestrator
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['risk_orchestrator:8000']
+
+  - job_name: neo4j_sink
+    metrics_path: /
+    static_configs:
+      - targets: ['neo4j-sink:8000']
+
+
+  # --- OPTIONALS (uncomment if you add them) ---
+  # Airflow exporter (if you run one, e.g., quay.io/airflow/metrics-exporter)
+  # - job_name: airflow
+  #   static_configs:
+  #     - targets: ['airflow-exporter:9112']
+
+rule_files:
+  - /etc/prometheus/alerts.rules.yml

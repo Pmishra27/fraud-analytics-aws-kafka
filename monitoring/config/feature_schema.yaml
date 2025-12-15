@@ -1,0 +1,13 @@
+id: account_id
+timestamp: event_ts
+numerical:
+  - amount
+  - txn_sum_1h
+  - zscore_amount
+categorical:
+  - device_id
+  - channel
+target: is_fraud
+prediction: model_score
+reference_filters: ""
+current_filters: ""

@@ -1,0 +1,74 @@
+# training/config.yaml
+
+# ----------------------------
+# 📦 DATA CONFIG
+# ----------------------------
+data:
+  # Parquet file in your S3 bucket (used by train4.py)
+  train_parquet: "s3://fraudnew1/training/transaction_lebeled.parquet"
+  # You may also use one of the following keys instead (train4.py auto-detects):
+  # train_path: ""
+  # train_csv: ""
+
+# ----------------------------
+# 🧬 SCHEMA
+# ----------------------------
+schema:
+  label: "label"
+  features:
+    - "amount"
+    - "txn_count_1h"
+    - "txn_sum_1h"
+    - "zscore_amount"
+    - "acct_age_days"
+    - "device_diversity_7d"
+
+# ----------------------------
+# 🏋️ TRAINING SPLIT
+# ----------------------------
+train:
+  test_size: 0.2
+  random_state: 42
+
+# ----------------------------
+# 🌳 XGBOOST PARAMS
+# ----------------------------
+xgb_params:
+  objective: "binary:logistic"
+  max_depth: 6
+  eta: 0.07
+  subsample: 0.8
+  colsample_bytree: 0.8
+# If you prefer scikit-style n_estimators, train4.py maps it. Otherwise:
+num_boost_round: 300
+
+# ----------------------------
+# ✅ EVAL
+# ----------------------------
+eval:
+  # threshold for binary classification (fraud = 1)
+  decision_threshold: 0.5
+
+# ----------------------------
+# 📈 MLFLOW
+# ----------------------------
+mlflow:
+  # Point to your MLflow server (must be running)
+  tracking_uri: "http://127.0.0.1:5000"
+
+  # IMPORTANT: Experiment name. If your existing 'fraud_xgb' was created
+  # with the wrong artifact root, change this to a NEW name (e.g., fraud_xgb_s3).
+  experiment: "fraud_xgb"
+
+  # Human-friendly run name
+  run_name: "xgb_baseline"
+
+  # Model registry (optional)
+  registry_model_name: "fraud_xgb_model"
+  initial_stage: "Staging"   # None | Staging | Production
+
+  # Environment tag (dev|staging|prod)
+  env: "dev"
+
+  # CRITICAL: Where artifacts must go (train4.py will enforce on experiment creation)
+  artifact_root: "s3://fraud-analytics-bank-rangammishra-20250827070044/mlflow/"

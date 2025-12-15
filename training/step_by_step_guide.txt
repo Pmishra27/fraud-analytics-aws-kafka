@@ -1,0 +1,276 @@
+🧠 Fraud Analytics — Training Scripts Reference
+
+Comprehensive one-glance table of all scripts under the training/ folder.
+
+
+🧩 #1 — training/common.py
+
+Script / File → training/common.py
+📘 Purpose / Function → Shared utilities for dataset building & feature engineering (S3 I/O, timestamps, rolling stats).
+🎯 Why It Exists / When to Run → Central module reused by all builders; ensures offline features match online serving ones.
+💻 Typical Command / Example → (Imported by others; not run directly)
+✅ Expected Output / Result → Provides helper functions like feature_engineer() and build_from_s3() producing consistent Parquet schema.
+
+💠 #2 — training/simulate_training_dataset.py
+
+Script / File → training/simulate_training_dataset.py
+📘 Purpose / Function → Generate a synthetic training dataset that mimics real transactions (features + labels).
+🎯 Why It Exists / When to Run → Useful for local testing, model development, or when no real S3 data exists.
+💻 Typical Command / Example → python training/simulate_training_dataset.py --rows 30000 --out data/simulated_training.parquet --seed 42
+✅ Expected Output / Result → [simulate] wrote 30,000 rows → data/simulated_training.parquet
+Creates Parquet (+optional CSV) with 9 features and realistic fraud ratios.
+
+🧮 #3 — training/verify_training.py
+
+Script / File → training/verify_training.py
+📘 Purpose / Function → Verify structure, dtypes, and timestamp range of a Parquet dataset.
+🎯 Why It Exists / When to Run → To confirm training data validity before MLflow experiments or model training.
+💻 Typical Command / Example → python -m training.verify_training --path data/simulated_training.parquet
+✅ Expected Output / Result → [verify] OK → lists columns, dtypes, event_ts range, and preview rows.
+
+
+📊 #4 — training/quick_csv.py
+
+Script / File → training/quick_csv.py
+📘 Purpose / Function → Export a small CSV preview from large Parquet dataset.
+🎯 Why It Exists / When to Run → For quick inspection, lightweight sharing, or debugging before full training.
+💻 Typical Command / Example → python -m training.quick_csv --path data/transactions_labeled_ts.parquet --out data/preview.csv --n 500
+✅ Expected Output / Result → [quick-csv] wrote 500 rows → data/preview.csv
+Shows selected columns and row count.
+
+⚙️ #5 — training/train_xgb.py
+
+Script / File → training/train_xgb.py
+📘 Purpose / Function → Config-driven XGBoost training using training/config.yaml.
+🎯 Why It Exists / When to Run → Primary trainer for dev/prod; reads YAML config to train and save baseline model.
+💻 Typical Command / Example →  python training/train_xgb.py
+✅ Expected Output / Result → Prints training progress (AUC, logloss, etc.) → saves:
+artifacts/xgb_model.json, artifacts/metadata.txt.
+
+🚀 #6 — training/train_baseline_model.py
+
+Script / File → training/train_baseline_model.py
+📘 Purpose / Function → MLflow-enabled model trainer with XGBoost + RandomForest fallback.
+🎯 Why It Exists / When to Run → Used for MLflow experiments, SHAP explainability, and auto model registry updates.
+💻 Typical Command / Example →  python training/train_baseline_model.py --data data/simulated_training.parquet \
+  --experiment fraud_baselines --register --stage Staging
+✅ Expected Output / Result → MLflow run created with ROC/PR/SHAP plots logged; new model version registered under fraud_xgb_model.
+
+🏷️ #7 — training/mlflow_set_alias.py
+
+Script / File → training/mlflow_set_alias.py
+📘 Purpose / Function → Assign or update an MLflow model alias (e.g., champion, challenger).
+🎯 Why It Exists / When to Run → To pin one version as the active “Champion” or “Challenger” model.
+💻 Typical Command / Example → python training/mlflow_set_alias.py champion
+✅ Expected Output / Result → OK: alias 'champion' → fraud_xgb_model v3 (run_id=...).
+
+
+🧱 #8 — training/build_training_local.py
+
+Script / File → training/build_training_local.py
+📘 Purpose / Function → Build local Parquet from recent raw S3 JSON.gz transactions.
+🎯 Why It Exists / When to Run → For fast local rebuild without full Airflow or CI/CD pipeline.
+💻 Typical Command / Example → python training/build_training_local.py
+✅ Expected Output / Result → [local-build] wrote N rows → data/transactions_labeled_ts.parquet.
+
+☁️ #9 — training/build_training_from_s3.py
+
+Script / File → tools/build_training_from_s3.py
+📘 Purpose / Function → End-to-end S3 builder (list → read → feature engineer → write Parquet).
+🎯 Why It Exists / When to Run → Used by Airflow DAGs / Makefile to generate training data from raw S3.
+💻 Typical Command / Example →  
+
+python training/build_training_from_s3.py \
+  --bucket fraud-analytics-bank-xyz \
+  --raw-prefix raw_payments \
+  --start-date 2025-09-16 --end-date 2025-09-24 \
+  --out s3://fraud-bucket/training/transactions_labeled_ts.parquet
+
+✅ Expected Output / Result → [feat] wrote N rows → s3://fraud-bucket/.../training/transactions_labeled_ts.parquet.
+
+🧾 #10 — training/config.yaml
+
+Script / File → training/config.yaml
+📘 Purpose / Function → Unified YAML defining dataset paths, features, XGB params, MLflow URIs, and artifacts.
+🎯 Why It Exists / When to Run → Acts as single source of truth for all training and deployment scripts.
+💻 Typical Command / Example → (Used implicitly by training scripts)
+✅ Expected Output / Result → Central configuration read during model training and scoring.
+
+🐳 #11 — training/Dockerfile
+
+Script / File → training/Dockerfile
+📘 Purpose / Function → Lightweight Docker image for reproducible model training.
+🎯 Why It Exists / When to Run → Ensures consistent dependency versions in CI/CD or Airflow environments.
+💻 Typical Command / Example →
+docker build -t fraud-train -f training/Dockerfile .
+
+✅ Expected Output / Result → fraud-train image built successfully → used by Airflow or docker compose up.
+
+
+***********************************************************************************************************************
+⚙️ Typical End-to-End Workflow
+************************************************************************************************************************
+
+| 🪜 Step | 🧠 Action                        | 💻 Command                                                                                   | 🎯 Result                       |
+| :-----: | :------------------------------- | :------------------------------------------------------------------------------------------- | :------------------------------ |
+|    ①    | Generate synthetic training data | `python training/simulate_training_dataset.py --out data/sim.parquet`                        | Local data ready for inspection |
+|    ②    | Verify dataset integrity         | `python -m training.verify_training --path data/sim.parquet`                                 | Confirms schema correctness     |
+|    ③    | Optional CSV sample              | `python -m training.quick_csv --path data/sim.parquet --out data/preview.csv`                | Creates `preview.csv` sample    |
+|    ④    | Train model (config-based)       | `python training/train_xgb.py`                                                               | Model + metadata saved          |
+|    ⑤    | MLflow training (optional)       | `python training/train_baseline_model.py --data data/sim.parquet --register --stage Staging` | MLflow run + registered model   |
+|    ⑥    | Assign Champion alias            | `python training/mlflow_set_alias.py champion`                                               | Model alias set for serving     |
+
+
+######################################################################################################################################
+At a Glance
+######################################################################################################################################
+
+==========================================================================================================================
+ 🧠 FRAUD ANALYTICS — TRAINING SCRIPTS REFERENCE (ASCII EDITION)
+==========================================================================================================================
+
+# | SCRIPT / FILE                            | PURPOSE / FUNCTION                                           | WHY / WHEN TO RUN IT
+--+------------------------------------------+---------------------------------------------------------------+----------------------------------------------
+1 | training/common.py                       | Core utilities for dataset building and feature engineering.  | Ensures offline features = online parity.
+  |                                          | Handles S3 I/O, rolling stats, z-score, timestamps.           | Imported by other builders.
+--+------------------------------------------+---------------------------------------------------------------+----------------------------------------------
+2 | training/simulate_training_dataset.py    | Generate synthetic dataset with fraud patterns.               | Use when S3 data not available; test locally.
+--+------------------------------------------+---------------------------------------------------------------+----------------------------------------------
+3 | training/verify_training.py              | Verify schema, datatypes, and time range of training data.    | Run before training or MLflow logging.
+--+------------------------------------------+---------------------------------------------------------------+----------------------------------------------
+4 | training/quick_csv.py                    | Export CSV sample from Parquet for preview/sharing.           | For quick inspection or lightweight export.
+--+------------------------------------------+---------------------------------------------------------------+----------------------------------------------
+5 | training/train_xgb.py                    | Core config-driven XGBoost training script.                   | Main trainer using training/config.yaml.
+--+------------------------------------------+---------------------------------------------------------------+----------------------------------------------
+6 | training/train_baseline_model.py         | MLflow-enabled model trainer (XGBoost + RF fallback).         | For experiments, explainability, registration.
+--+------------------------------------------+---------------------------------------------------------------+----------------------------------------------
+7 | training/mlflow_set_alias.py             | Assign/update MLflow model alias (e.g., champion/challenger). | To mark active model version for serving.
+--+------------------------------------------+---------------------------------------------------------------+----------------------------------------------
+8 | training/build_training_local.py         | Build local training parquet from recent S3 raw JSON.gz files.| Rebuild datasets offline (developer machine).
+--+------------------------------------------+---------------------------------------------------------------+----------------------------------------------
+9 | training/build_training_from_s3.py          | End-to-end S3 builder: list→read→feature→write parquet.    | Used by Makefile/Airflow DAGs for automation.
+--+------------------------------------------+---------------------------------------------------------------+----------------------------------------------
+10| training/config.yaml                     | Unified config for data, features, XGB params, MLflow paths.  | Single source of truth for all training runs.
+--+------------------------------------------+---------------------------------------------------------------+----------------------------------------------
+11| training/Dockerfile                      | Lightweight image for containerized training environments.    | Enables reproducible CI/CD builds.
+--+------------------------------------------+---------------------------------------------------------------+----------------------------------------------
+
+===========================================================================================================================================================================================================
+ 🧩 EXAMPLE COMMANDS AND EXPECTED OUTPUT
+==========================================================================================================================================================================================================
+
+| STEP | ACTION                                   | EXAMPLE COMMAND                                                                 | EXPECTED OUTPUT / RESULT
+|------+------------------------------------------+----------------------------------------------------------------------------------+-------------------------------------------------------------- |
+| ①    | Generate synthetic dataset               | python training/simulate_training_dataset.py --rows 30000 --out data/sim.parquet | ✅ "[simulate] wrote 30,000 rows → data/sim.parquet"          |
+| ②    | Verify dataset integrity                 | python -m training.verify_training --path data/sim.parquet                       | ✅ "Columns OK, event_ts range ..."                           |
+| ③    | Export quick CSV preview                 | python -m training.quick_csv --path data/sim.parquet --out data/preview.csv      | ✅ "500 rows → data/preview.csv"                              |
+| ④    | Train model (config-based)               | python training/train_xgb.py                                                     | 📊 "AUC=0.94 logloss=0.32 → artifacts/xgb_model.json"         |
+| ⑤    | MLflow training + register               | python training/train_baseline_model.py --data data/sim.parquet --register       | ✅ "Registered model fraud_xgb_model v3 (Staging)"            |
+| ⑥    | Assign Champion alias                    | python training/mlflow_set_alias.py champion                                     | ✅ "OK: alias 'champion' → fraud_xgb_model v3"                |
+| ⑦    | Build local parquet from S3              | python training/build_training_local.py                                          | ✅ "[local-build] wrote N rows → data/transactions_labeled..."|
+| ⑧    | Full S3 → Parquet training builder       | python training/build_training_from_s3.py --bucket fraud-... --start-date ...    | ✅ "[feat] wrote N rows → s3://.../training/..."              |
+
+=======================================================================================================================================================================================================
+ ⚙️ ENVIRONMENT VARIABLES (optional)
+=======================================================================================================================================================================================================
+
+| VARIABLE              | PURPOSE / VALUE EXAMPLE
+|------------------------+------------------------------------------------------------|
+| CONFIG_YAML            | training/config.yaml                                       |
+| MLFLOW_TRACKING_URI    | http://127.0.0.1:5000                                      |
+| AWS_ACCESS_KEY_ID      | <your key>                                                 |
+| AWS_SECRET_ACCESS_KEY  | <your secret>                                              |
+| S3_BUCKET              | fraud-analytics-bank-rangammishra-20250827070044           |
+
+==========================================================================================================================
+ 🧠 NOTES
+==========================================================================================================================
+
+- All artifacts stored in `/artifacts` or `s3://.../mlflow/`
+- `feature_engineer()` in `common.py` mirrors online Redis feature logic.
+- Consistent schema: amount, txn_count_1h, txn_sum_1h, zscore_amount, acct_age_days, device_diversity_7d, label.
+- Use `training/config.yaml` as the single unified configuration file.
+- Docker + Airflow compatible: trainer ready for CI/CD orchestration.
+
+===========================================================================================================================================
+
+
+──────────────────────────────────────────────────────────────────────────────
+        🧠 FRAUD ANALYTICS — TRAINING WORKFLOW (ASCII FLOWCHART)
+──────────────────────────────────────────────────────────────────────────────
+
+                          ┌───────────────────────────┐
+                          │        🧩 START           │
+                          │  (Developer / Pipeline)   │
+                          └────────────┬──────────────┘
+                                       │
+                                       ▼
+                   ┌────────────────────────────────────┐
+                   │ ① Generate Synthetic Dataset       │
+                   │------------------------------------│
+                   │ training/simulate_training_dataset │
+                   │ → Creates data/sim.parquet         │
+                   └────────────┬───────────────────────┘
+                                │
+                                ▼
+                   ┌────────────────────────────────────┐
+                   │ ② Verify Dataset Integrity         │
+                   │------------------------------------│
+                   │ training/verify_training.py        │
+                   │ → Confirms schema, dtype, ts range │
+                   └────────────┬───────────────────────┘
+                                │
+                                ▼
+                   ┌────────────────────────────────────┐
+                   │ ③ Export Quick CSV Sample          │
+                   │------------------------------------│
+                   │ training/quick_csv.py              │
+                   │ → Generates data/preview.csv       │
+                   └────────────┬───────────────────────┘
+                                │
+                                ▼
+                   ┌────────────────────────────────────┐
+                   │ ④ Train XGBoost Model (Config)     │
+                   │------------------------------------│
+                   │ training/train_xgb.py              │
+                   │ Reads training/config.yaml         │
+                   │ → Saves artifacts/xgb_model.json   │
+                   │   + artifacts/metadata.txt         │
+                   └────────────┬───────────────────────┘
+                                │
+                                ▼
+                   ┌────────────────────────────────────┐
+                   │ ⑤ MLflow Training & Registration   │
+                   │------------------------------------│
+                   │ training/train_baseline_model.py   │
+                   │ → Logs metrics, ROC/PR/SHAP plots  │
+                   │ → Registers model fraud_xgb_model  │
+                   │   (Stage: Staging / Production)    │
+                   └────────────┬───────────────────────┘
+                                │
+                                ▼
+                   ┌────────────────────────────────────┐
+                   │ ⑥ Assign MLflow Model Alias        │
+                   │------------------------------------│
+                   │ training/mlflow_set_alias.py       │
+                   │ → Alias: Champion / Challenger     │
+                   │   Used by serving FastAPI scorer   │
+                   └────────────┬───────────────────────┘
+                                │
+                                ▼
+                          ┌───────────────────────────┐
+                          │       ✅ MODEL READY      │
+                          │  artifacts + MLflow done  │
+                          │   → deploy or serve next  │
+                          └───────────────────────────┘
+
+──────────────────────────────────────────────────────────────────────────────
+LEGEND:
+📄  Parquet / CSV data files
+📦  XGBoost model artifacts
+📊  MLflow experiment tracking & registry
+🏷️  Alias = Champion / Challenger for deployment
+──────────────────────────────────────────────────────────────────────────────
+
+
+

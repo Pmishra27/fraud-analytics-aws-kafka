@@ -1,0 +1,450 @@
+# docker-compose.yml
+
+name: fraud
+
+networks:
+  fraud-net:
+
+volumes:
+  zk-data:
+  kafka-data:
+  redis-data:
+  pg-data:
+  neo4j-data:
+  neo4j-logs:
+  mlflow-data:
+  airflow-pg:
+  grafana-data:
+  prom-data:
+
+# ---------- Airflow common anchor ----------
+x-airflow-common: &airflow-common
+  image: apache/airflow:2.9.3
+  environment:
+    AIRFLOW_CORE_EXECUTOR: LocalExecutor
+    AIRFLOW_CORE_LOAD_EXAMPLES: "False"
+    AIRFLOW_CORE_DEFAULT_TIMEZONE: "Asia/Kolkata"
+    AIRFLOW_API_AUTH_BACKENDS: "airflow.api.auth.backend.basic_auth"
+    AIRFLOW_CORE_FERNET_KEY: "${AIRFLOW_FERNET_KEY:-REPLACE_ME}"
+    AIRFLOW_DATABASE_SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@airflow-postgres:5432/airflow
+    AIRFLOW_WEBSERVER_SECRET_KEY: "${AIRFLOW_SECRET_KEY:-supersecret}"
+    AWS_ACCESS_KEY_ID: "${AWS_ACCESS_KEY_ID:-}"
+    AWS_SECRET_ACCESS_KEY: "${AWS_SECRET_ACCESS_KEY:-}"
+    AWS_DEFAULT_REGION: "${AWS_DEFAULT_REGION:-ap-south-1}"
+    _PIP_ADDITIONAL_REQUIREMENTS: ""
+    PYTHONPATH: "/home/airflow/.local/lib/python3.12/site-packages:/opt/airflow"
+    MLFLOW_TRACKING_URI: "http://mlflow:5000"
+    MPLBACKEND: "Agg"
+  user: "${AIRFLOW_UID:-50000}"
+  volumes:
+    - ./airflow/dags:/opt/airflow/dags
+    - ./airflow/logs:/opt/airflow/logs
+    - ./airflow/plugins:/opt/airflow/plugins
+    - ./airflow/requirements.txt:/opt/airflow/requirements.txt:ro
+    - ./features:/opt/airflow/features
+    - ./monitoring:/opt/airflow/monitoring
+    - ./training:/opt/airflow/training
+    - ./tests:/opt/airflow/tests
+    - ./data:/opt/airflow/data
+  networks:
+    - fraud-net
+  depends_on:
+    airflow-postgres:
+      condition: service_healthy
+  env_file:
+    - .env
+
+services:
+  # ---------- Airflow stack ----------
+  airflow-postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+      POSTGRES_DB: airflow
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U airflow -d airflow"]
+      interval: 5s
+      retries: 10
+    volumes:
+      - airflow-pg:/var/lib/postgresql/data
+    networks:
+      - fraud-net
+    restart: unless-stopped
+
+  airflow-init:
+    <<: *airflow-common
+    entrypoint: /bin/bash
+    command: >
+      -lc "airflow db migrate &&
+           airflow users create --role Admin
+             --username ${AIRFLOW_ADMIN_USER:-admin}
+             --password ${AIRFLOW_ADMIN_PASSWORD:-admin}
+             --firstname Rangam --lastname Mishra
+             --email you@example.com || true"
+    restart: "no"
+
+  airflow-webserver:
+    <<: *airflow-common
+    command: webserver
+    ports:
+      - "8088:8080"
+    restart: unless-stopped
+
+  airflow-scheduler:
+    <<: *airflow-common
+    command: scheduler
+    restart: unless-stopped
+
+  # ---------- Zookeeper ----------
+  zookeeper:
+    image: bitnamilegacy/zookeeper:3.9.3-debian-12-r22
+    container_name: zookeeper
+    environment:
+      ALLOW_ANONYMOUS_LOGIN: "yes"
+      ZOO_ENABLE_4LW_COMMANDS: "yes"
+      ZOO_4LW_COMMANDS_WHITELIST: "ruok,mntr,srvr,conf,stat"
+      JAVA_HOME: /opt/bitnami/java
+      PATH: "/opt/bitnami/java/bin:${PATH}"
+    ports:
+      - "2181:2181"
+    volumes:
+      - zk-data:/bitnami
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/bitnami/zookeeper/bin/zkCli.sh -server 127.0.0.1:2181 ls / >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+    networks:
+      - fraud-net
+    restart: unless-stopped
+
+  # ---------- Kafka ----------
+  kafka:
+    image: bitnamilegacy/kafka:3.7.1-debian-12-r4
+    container_name: kafka
+    depends_on:
+      zookeeper:
+        condition: service_healthy
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_LISTENERS: PLAINTEXT://:9092,PLAINTEXT_HOST://:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      ALLOW_PLAINTEXT_LISTENER: "yes"
+    ports:
+      - "9092:9092"
+      - "29092:29092"
+    volumes:
+      - kafka-data:/bitnami/kafka
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/bitnami/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server 127.0.0.1:9092 >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+    networks:
+      - fraud-net
+    restart: unless-stopped
+
+  # ---------- Kafka topic init ----------
+  kafka-init:
+    image: bitnamilegacy/kafka:3.7.1-debian-12-r4
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+      KAFKA_PARTITIONS: 1
+      KAFKA_REPLICATION_FACTOR: 1
+      TOPICS: >-
+        txn.payments.v1
+        alerts.v1
+        decisions.v1
+        risk.signals.v1
+        controls.actions.v1
+        rules.config.v1
+    entrypoint: ["/bin/bash", "-lc", "/init/create-topics.sh"]
+    volumes:
+      - ./init/create-topics.sh:/init/create-topics.sh:ro
+    networks:
+      - fraud-net
+    restart: "no"
+
+  # ---------- Kafka UI ----------
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+    ports:
+      - "9080:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget --spider -q http://localhost:8080 || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+    networks:
+      - fraud-net
+    restart: unless-stopped
+
+  # ---------- Redis ----------
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - redis-data:/data
+    networks:
+      - fraud-net
+    restart: unless-stopped
+
+  # ---------- Postgres ----------
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      TZ: ${TZ}
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+      - ./init/sql:/docker-entrypoint-initdb.d:ro
+    networks:
+      - fraud-net
+    restart: unless-stopped
+
+  # ---------- Neo4j ----------
+  neo4j:
+    image: neo4j:5.20-community
+    environment:
+      NEO4J_AUTH: ${NEO4J_AUTH}
+      NEO4J_dbms_memory_pagecache_size: 512M
+      NEO4J_dbms_memory_heap_initial__size: 512M
+      NEO4J_dbms_memory_heap_max__size: 1G
+      NEO4J_PLUGINS: apoc
+      NEO4J_dbms_security_procedures_unrestricted: apoc.*
+      NEO4J_dbms_security_procedures_allowlist: apoc.*
+    ports:
+      - "7474:7474"
+      - "7687:7687"
+    volumes:
+      - neo4j-data:/data
+      - neo4j-logs:/logs
+    healthcheck:
+      test: ["CMD-SHELL", "cypher-shell -u neo4j -p $${NEO4J_AUTH#neo4j/} 'RETURN 1;' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    networks:
+      - fraud-net
+    restart: unless-stopped
+
+  # ---------- MLflow ----------
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v2.15.1
+    environment:
+      BACKEND_STORE_URI: "sqlite:////mlflow/mlflow.db"
+      ARTIFACT_ROOT: "s3://${MLFLOW_S3_BUCKET}/mlflow/"
+      AWS_ACCESS_KEY_ID: "${AWS_ACCESS_KEY_ID:-}"
+      AWS_SECRET_ACCESS_KEY: "${AWS_SECRET_ACCESS_KEY:-}"
+      AWS_DEFAULT_REGION: "${AWS_DEFAULT_REGION:-ap-south-1}"
+      MLFLOW_S3_ENDPOINT_URL: "${MLFLOW_S3_ENDPOINT_URL:-}"
+    command:
+      - mlflow
+      - server
+      - --backend-store-uri
+      - ${BACKEND_STORE_URI:-sqlite:////mlflow/mlflow.db}
+      - --default-artifact-root
+      - ${ARTIFACT_ROOT}
+      - --host
+      - 0.0.0.0
+      - --port
+      - "5000"
+    ports:
+      - "5000:5000"
+    volumes:
+      - mlflow-data:/mlflow
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:5000/ >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    networks:
+      - fraud-net
+    restart: unless-stopped
+
+  # ---------- Feature Updator ----------
+  feature_updator:
+    build:
+      context: .
+      dockerfile: streaming/Dockerfile
+    depends_on:
+      kafka:  { condition: service_healthy }
+      redis:  { condition: service_healthy }
+    environment:
+      LOG_LEVEL: "INFO"
+      KAFKA_BOOTSTRAP: "kafka:9092"
+      PAYMENTS_TOPIC: "txn.payments.v1"
+      CONSUMER_GROUP: "feature-updater.v2"
+      REDIS_HOST: "redis"
+      REDIS_PORT: "6379"
+      REDIS_DB_FEATURES: "0"
+      RULES_REDIS_DB: "1"
+      SERVING_TTL_SECONDS: "3600"
+      METRICS_PORT: "8011"
+      LOCAL_SINK_DIR: "/app/data/raw_payments"
+      FLUSH_EVERY: "500"
+      FLUSH_SEC: "30"
+      S3_BUCKET: ""
+      S3_PREFIX: "raw_payments"
+    env_file:
+      - .env
+    volumes:
+      - ./features:/app/features:rw
+      - ./features/data:/app/data
+      - ./simulation:/app/simulation:ro
+      - ./data_contracts:/app/data_contracts:ro
+    networks:
+      - fraud-net
+    restart: unless-stopped
+
+  # ---------- Neo4j Sink ----------
+  neo4j-sink:
+    build:
+      context: .
+      dockerfile: serving/neo4j-sink/Dockerfile
+    depends_on:
+      #risk_orchestrator: { condition: service_started }
+      postgres:          { condition: service_healthy }
+      kafka:             { condition: service_healthy }
+      neo4j:             { condition: service_healthy }
+    environment:
+      LOG_LEVEL: INFO
+      SOURCE_MODE: "both"
+      PG_POLL_INTERVAL_S: "5"
+      PG_BATCH_LIMIT: "500"
+      KAFKA_GROUP_ID: "neo4j-sink-v2"
+      KAFKA_TOPICS: "txn.payments.v1"
+      AUTO_OFFSET_RESET: "earliest"
+    env_file:
+      - .env
+    networks:
+      - fraud-net
+    restart: unless-stopped
+
+  # ---------- Model server ----------
+  model_server:
+    build: ./serving/model_server
+    environment:
+      MLFLOW_TRACKING_URI: "http://mlflow:5000"
+      MODEL_URI: "models:/fraud_xgb_model@champion"
+      FEATURE_LIST: "amount,txn_count_1h,txn_sum_1h,zscore_amount,acct_age_days,device_diversity_7d"
+      THRESHOLD: "0.5"
+      AWS_ACCESS_KEY_ID: "${AWS_ACCESS_KEY_ID:-}"
+      AWS_SECRET_ACCESS_KEY: "${AWS_SECRET_ACCESS_KEY:-}"
+      AWS_DEFAULT_REGION: "${AWS_DEFAULT_REGION:-ap-south-1}"
+      MODEL_NAME: fraud_xgb_model
+      ALIAS_CHAMPION: champion
+      ALIAS_CHALLENGER: challenger
+    depends_on:
+      - mlflow
+    ports:
+      - "9004:9004"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:9004/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - fraud-net
+    restart: unless-stopped
+
+  # ---------- Monitoring ----------
+  dashboards_server:
+    image: python:3.12-alpine
+    command: sh -c "python -m http.server 8000 -d /opt/airflow/monitoring/dashboards"
+    ports:
+      - "8600:8000"
+    volumes:
+      - ./monitoring:/opt/airflow/monitoring:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8000/ >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    networks:
+      - fraud-net
+    restart: unless-stopped
+
+  node-exporter:
+    image: prom/node-exporter:v1.8.2
+    command: ['--collector.textfile.directory=/prom/metrics']
+    ports: ['9100:9100']
+    volumes:
+      - ./monitoring:/prom:ro
+    networks:
+      - fraud-net
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    ports: ['9090:9090']
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus/alerts.rules.yml:/etc/prometheus/alerts.rules.yml:ro
+      - prom-data:/prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+    depends_on:
+      - node-exporter
+    networks:
+      - fraud-net
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:11.1.0
+    container_name: fraud-grafana
+    ports: ["3000:3000"]
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_SERVER_ROOT_URL: http://localhost:3000
+      GF_PATHS_PROVISIONING: /etc/grafana/provisioning
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    depends_on:
+      - prometheus
+      - postgres
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/dashboards:/etc/grafana/dashboards:rw
+      - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+    networks:
+      - fraud-net
+    restart: unless-stopped

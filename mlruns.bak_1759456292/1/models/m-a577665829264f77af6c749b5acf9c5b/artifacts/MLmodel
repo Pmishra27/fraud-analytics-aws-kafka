@@ -1,0 +1,34 @@
+artifact_path: /mnt/c/Users/Hp/Preplaced/Fraud-Analytics-Bank/fraud-analytics-aws-kafka/mlruns/1/models/m-a577665829264f77af6c749b5acf9c5b/artifacts
+flavors:
+  python_function:
+    cloudpickle_version: 3.1.1
+    code: null
+    env:
+      conda: conda.yaml
+      virtualenv: python_env.yaml
+    loader_module: mlflow.pyfunc.model
+    python_model: python_model.pkl
+    python_version: 3.12.3
+    streamable: false
+is_signature_from_type_hint: false
+mlflow_version: 3.3.2
+model_id: m-a577665829264f77af6c749b5acf9c5b
+model_size_bytes: 785617
+model_uuid: m-a577665829264f77af6c749b5acf9c5b
+prompts: null
+run_id: 58f6a0ab8e234ac1ab3a909e4d5c8458
+saved_input_example_info:
+  artifact_path: input_example.json
+  pandas_orient: split
+  serving_input_path: serving_input_example.json
+  type: dataframe
+signature:
+  inputs: '[{"type": "double", "name": "amount", "required": true}, {"type": "long",
+    "name": "txn_count_1h", "required": true}, {"type": "double", "name": "txn_sum_1h",
+    "required": true}, {"type": "double", "name": "zscore_amount", "required": true},
+    {"type": "long", "name": "acct_age_days", "required": true}, {"type": "long",
+    "name": "device_diversity_7d", "required": true}]'
+  outputs: '[{"type": "tensor", "tensor-spec": {"dtype": "float32", "shape": [-1]}}]'
+  params: null
+type_hint_from_example: false
+utc_time_created: '2025-09-05 10:21:34.810918'

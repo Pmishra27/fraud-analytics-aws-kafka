@@ -1,0 +1,54 @@
+data_sources:
+  offline_parquet: "s3://fraud-analytics-bank-rangammishra-20250827070044/training/transactions_labeled_ts.parquet"
+  online_redis:
+    host: "redis"
+    port: 6379
+    db: 0
+    key_prefix: "account_txn_stats:"
+
+time:
+  column: "event_ts"
+  current_window_hours: 1
+  reference_window_hours: 1
+  reference_offset_hours: 1
+
+reports:
+  - name: "offline_drift"
+    output_html: "/opt/airflow/monitoring/dashboards/last_offline_drift.html"
+    output_json: "/opt/airflow/monitoring/dashboards/last_offline_drift.json"
+    thresholds:
+      share_drifted_features: 0.30
+
+  - name: "target_drift"
+    output_html: "/opt/airflow/monitoring/dashboards/last_target_drift.html"
+    target_col: "label"
+
+  - name: "data_quality"
+    output_html: "/opt/airflow/monitoring/dashboards/last_data_quality.html"
+
+column_mapping:
+  target: "label"
+  numerical_features:
+    - "amount"
+    - "txn_count_1h"
+    - "txn_sum_1h"
+    - "zscore_amount"
+    - "acct_age_days"
+    - "device_diversity_7d"
+  categorical_features: []
+
+parity_check:
+  enabled: true
+  sample_accounts: 3
+  accounts:
+    - "97d11854"
+    - "ab12cd34"
+    - "ef56gh78"
+  max_abs_diff:
+    txn_count_1h: 5
+    txn_sum_1h: 1000.0
+
+COMMON_ENV:
+  TZ: "Asia/Kolkata"
+  MONITORING_CONFIG: "/opt/airflow/monitoring/config/monitoring.yaml"
+

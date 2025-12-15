@@ -1,0 +1,6 @@
+@startuml
+title Hello PlantUML
+actor User
+User -> System: request
+System --> User: response
+@enduml

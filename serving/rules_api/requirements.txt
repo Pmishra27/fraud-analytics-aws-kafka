@@ -1,0 +1,8 @@
+#serving/rules_api/requirements.txt
+fastapi==0.112.2
+uvicorn==0.30.6
+pydantic==2.9.1
+redis==5.0.7
+confluent-kafka==2.5.0
+pyyaml==6.0.2
+prometheus-client>=0.20.0

@@ -1,0 +1,21 @@
+#rules/rules.yaml
+rules:
+  - id: R001
+    when: "cnt_txn_5m >= 5 and amount_sum_1h > 50000"
+    action: "HARD_DECLINE"
+    reason: "Velocity spike with high hourly amount"
+    priority: 90
+
+  - id: R014
+    when: "risky_peers_7d >= 2"
+    action: "REVIEW"
+    reason: "Shared device/IP with confirmed fraud accounts (7d)"
+    priority: 70
+
+  - id: R020
+    when: "channel == 'UPI' and amount >= 100000"
+    action: "REVIEW"
+    reason: "High-value UPI transaction"
+    priority: 60
+
+default_action: "APPROVE"

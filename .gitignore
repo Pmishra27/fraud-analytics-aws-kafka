@@ -1,0 +1,57 @@
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.DS_Store
+.env
+dist/
+*.egg-info/
+.cache/
+.ipynb_checkpoints/
+terraform.tfstate*
+.terraform/
+# Environment
+.env
+.env.*
+*.env
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.log
+
+# Airflow
+airflow/logs/
+airflow/logs/**
+airflow/__pycache__/
+
+# MLflow
+mlruns/
+mlruns/**
+mlartifacts/
+mlartifacts/**
+mlflow.db
+
+# Data
+data/*.csv
+data/*.parquet
+
+# Docker
+*.pid
+
+# OS
+.DS_Store
+Thumbs.db
+
+# VS Code
+.vscode/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.backup
+
+# Node
+node_modules/

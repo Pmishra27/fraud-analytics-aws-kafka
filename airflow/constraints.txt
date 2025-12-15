@@ -1,0 +1,15 @@
+# airflow/constraints.txt
+pydantic==2.6.4
+fastapi==0.103.2
+evidently==0.4.19
+
+# mlflow pulls a lot; skinny is enough for Airflow-side utilities
+mlflow-skinny==3.4.0
+mlflow-tracing==3.4.0
+
+# Prevent resolver from upgrading FastAPI/Pydantic via fastmcp
+fastmcp<2.0
+
+# These help avoid incidental bumps
+annotated-types<0.7
+typing-extensions<4.12

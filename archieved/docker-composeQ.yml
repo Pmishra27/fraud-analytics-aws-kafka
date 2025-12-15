@@ -1,0 +1,253 @@
+# docker-compose.yml
+
+networks:
+  fraud-net:
+
+volumes:
+  zk-data:
+  kafka-data:
+  redis-data:
+  pg-data:
+  neo4j-data:
+  neo4j-logs:
+  mlflow-data:
+
+services:
+  # =======================
+  # ZOOKEEPER
+  # =======================
+  zookeeper:
+    image: bitnamilegacy/zookeeper:3.9.3-debian-12-r22
+    container_name: zookeeper
+    environment:
+      ALLOW_ANONYMOUS_LOGIN: "yes"
+      ZOO_ENABLE_4LW_COMMANDS: "yes"
+      ZOO_4LW_COMMANDS_WHITELIST: "ruok,mntr,srvr,conf,stat"
+      JAVA_HOME: /opt/bitnami/java
+      PATH: "/opt/bitnami/java/bin:${PATH}"
+    ports:
+      - "2181:2181"
+    networks: [fraud-net]
+    volumes:
+      - zk-data:/bitnami
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/bitnami/zookeeper/bin/zkCli.sh -server 127.0.0.1:2181 ls / >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+    restart: unless-stopped
+
+  # =======================
+  # KAFKA
+  # =======================
+  kafka:
+    image: bitnamilegacy/kafka:3.7.1-debian-12-r4
+    container_name: kafka
+    depends_on:
+      zookeeper:
+        condition: service_healthy
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_LISTENERS: PLAINTEXT://:9092,PLAINTEXT_HOST://:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      ALLOW_PLAINTEXT_LISTENER: "yes"
+    ports:
+      - "9092:9092"
+      - "29092:29092"
+    networks: [fraud-net]
+    volumes:
+      - kafka-data:/bitnami/kafka
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/bitnami/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server 127.0.0.1:9092 >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+    restart: unless-stopped
+
+  # =======================
+  # KAFKA INIT (topics)
+  # =======================
+  kafka-init:
+    image: bitnamilegacy/kafka:3.7.1-debian-12-r4
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+      KAFKA_PARTITIONS: 1
+      KAFKA_REPLICATION_FACTOR: 1
+      TOPICS: >-
+        txn.payments.v1
+        alerts.v1
+        decisions.v1
+        risk.signals.v1
+        controls.actions.v1
+        rules.config.v1
+    entrypoint: ["/bin/bash", "-lc", "/init/create-topics.sh"]
+    volumes:
+      - ./init/create-topics.sh:/init/create-topics.sh:ro
+    networks: [fraud-net]
+    restart: "no"
+
+  # =======================
+  # KAFKA UI
+  # =======================
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+    ports:
+      - "9080:8080"
+    networks: [fraud-net]
+    healthcheck:
+      test: ["CMD-SHELL", "wget --spider -q http://localhost:8080 || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+    restart: unless-stopped
+
+  # =======================
+  # REDIS
+  # =======================
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    networks: [fraud-net]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - redis-data:/data
+    restart: unless-stopped
+
+  # =======================
+  # POSTGRES
+  # =======================
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      TZ: ${TZ}
+    ports:
+      - "5432:5432"
+    networks: [fraud-net]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+      - ./init/sql:/docker-entrypoint-initdb.d:ro
+    restart: unless-stopped
+
+  # =======================
+  # NEO4J
+  # =======================
+  neo4j:
+    image: neo4j:5.20-community
+    environment:
+      NEO4J_AUTH: ${NEO4J_AUTH}
+      NEO4J_dbms_memory_pagecache_size: 512M
+      NEO4J_dbms_memory_heap_initial__size: 512M
+      NEO4J_dbms_memory_heap_max__size: 1G
+      NEO4J_PLUGINS: apoc
+      NEO4J_dbms_security_procedures_unrestricted: apoc.*
+      NEO4J_dbms_security_procedures_allowlist: apoc.*
+    ports:
+      - "7474:7474"
+      - "7687:7687"
+    networks: [fraud-net]
+    volumes:
+      - neo4j-data:/data
+      - neo4j-logs:/logs
+    healthcheck:
+      test: ["CMD-SHELL", "cypher-shell -u neo4j -p $${NEO4J_AUTH#neo4j/} 'RETURN 1;' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  # =======================
+  # MLFLOW
+  # =======================
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v2.15.1
+    environment:
+      BACKEND_STORE_URI: "sqlite:////mlflow/mlflow.db"
+      ARTIFACT_ROOT: "s3://${MLFLOW_S3_BUCKET}/mlflow/"
+      AWS_ACCESS_KEY_ID: "${AWS_ACCESS_KEY_ID}"
+      AWS_SECRET_ACCESS_KEY: "${AWS_SECRET_ACCESS_KEY}"
+      AWS_DEFAULT_REGION: "${AWS_DEFAULT_REGION}"
+      MLFLOW_S3_ENDPOINT_URL: "${MLFLOW_S3_ENDPOINT_URL:-}"
+    command:
+      - mlflow
+      - server
+      - --backend-store-uri
+      - ${BACKEND_STORE_URI:-sqlite:////mlflow/mlflow.db}
+      - --default-artifact-root
+      - ${ARTIFACT_ROOT}
+      - --host
+      - 0.0.0.0
+      - --port
+      - "5000"
+    ports:
+      - "5000:5000"
+    volumes:
+      - mlflow-data:/mlflow
+    networks: [fraud-net]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:5000/ >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # =======================
+  # FEATURE UPDATOR (streaming)
+  # =======================
+  feature_updator:
+    build:
+      context: .
+      dockerfile: streaming/Dockerfile
+    depends_on:
+      kafka:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      LOG_LEVEL: "INFO"
+      KAFKA_BOOTSTRAP: "kafka:9092"
+      PAYMENTS_TOPIC: "txn.payments.v1"
+      CONSUMER_GROUP: "feature-updater.v2"
+      REDIS_HOST: "redis"
+      REDIS_PORT: "6379"
+      REDIS_DB_FEATURES: "0"
+      RULES_REDIS_DB: "1"
+      SERVING_TTL_SECONDS: "3600"
+      METRICS_PORT: "8011"
+      # Optional raw sink config
+      LOCAL_SINK_DIR: "/app/data/raw_payments"
+      FLUSH_EVERY: "500"
+      FLUSH_SEC: "30"
+      # Optional S3 (leave empty to write locally)
+      S3_BUCKET: ""
+      S3_PREFIX: "raw_payments"
+    networks: [fraud-net]
+    restart: unless-stopped

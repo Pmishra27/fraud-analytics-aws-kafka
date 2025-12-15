@@ -1,0 +1,81 @@
+{
+  "title": "Fraud Decisions (Postgres)",
+  "editable": true,
+  "schemaVersion": 39,
+  "version": 5,
+  "refresh": "30s",
+  "time": { "from": "now-7d", "to": "now" },
+  "panels": [
+    {
+      "type": "stat",
+      "title": "SOFT_BLOCK (7d)",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "targets": [
+        {
+          "datasource": { "type": "grafana-postgresql-datasource", "uid": "pg_fraud" },
+          "format": "table",
+          "refId": "A",
+          "rawSql": "SELECT COUNT(*) AS v FROM public.transactions WHERE $__timeFilter(created_at) AND status = 'SOFT_BLOCK';"
+        }
+      ],
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "orientation": "horizontal" }
+    },
+    {
+      "type": "stat",
+      "title": "HARD_BLOCK (7d)",
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "targets": [
+        {
+          "datasource": { "type": "grafana-postgresql-datasource", "uid": "pg_fraud" },
+          "format": "table",
+          "refId": "A",
+          "rawSql": "SELECT COUNT(*) AS v FROM public.transactions WHERE $__timeFilter(created_at) AND status = 'HARD_BLOCK';"
+        }
+      ],
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "orientation": "horizontal" }
+    },
+    {
+      "type": "stat",
+      "title": "Total Decisions (7d)",
+      "gridPos": { "h": 4, "w": 12, "x": 12, "y": 0 },
+      "targets": [
+        {
+          "datasource": { "type": "grafana-postgresql-datasource", "uid": "pg_fraud" },
+          "format": "table",
+          "refId": "A",
+          "rawSql": "SELECT COUNT(*) AS v FROM public.transactions WHERE $__timeFilter(created_at);"
+        }
+      ],
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "orientation": "horizontal" }
+    },
+    {
+      "type": "timeseries",
+      "title": "Decisions by Hour (stacked)",
+      "gridPos": { "h": 12, "w": 24, "x": 0, "y": 4 },
+      "fieldConfig": { "defaults": { "custom": { "stacking": { "mode": "normal" } } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "table", "placement": "right" } },
+      "targets": [
+        {
+          "datasource": { "type": "grafana-postgresql-datasource", "uid": "pg_fraud" },
+          "format": "time_series",
+          "refId": "A",
+          "rawSql": "SELECT\n  $__timeGroup(created_at, '1h') AS \"time\",\n  status AS metric,\n  COUNT(*) AS value\nFROM public.transactions\nWHERE $__timeFilter(created_at)\nGROUP BY 1,2\nORDER BY 1,2;"
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "title": "Daily Rollup (wide)",
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 16 },
+      "targets": [
+        {
+          "datasource": { "type": "grafana-postgresql-datasource", "uid": "pg_fraud" },
+          "format": "table",
+          "refId": "A",
+          "rawSql": "SELECT\n  date_trunc('day', created_at) AS day,\n  SUM(CASE WHEN status = 'SOFT_BLOCK' THEN 1 ELSE 0 END) AS soft_block,\n  SUM(CASE WHEN status = 'HARD_BLOCK' THEN 1 ELSE 0 END) AS hard_block,\n  COUNT(*) AS total\nFROM public.transactions\nWHERE $__timeFilter(created_at)\nGROUP BY 1\nORDER BY 1 DESC\nLIMIT 30;"
+        }
+      ],
+      "options": { "showHeader": true }
+    }
+  ]
+}

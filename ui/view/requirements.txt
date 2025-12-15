@@ -1,0 +1,26 @@
+streamlit==1.38.0
+neo4j==5.23.0
+pyvis==0.3.2
+#pandas==2.2.2
+SQLAlchemy==2.0.34
+psycopg2-binary==2.9.9
+redis==5.0.7
+python-dotenv==1.0.1
+# Optional (Feast):
+#feast==0.36.2
+#------
+confluent-kafka==2.4.0
+#redis==5.0.4
+python-dotenv==1.0.1
+
+numpy==2.1.2
+pandas==2.2.3
+
+feast==0.53.0
+PyYAML==6.0.1
+grpcio==1.62.2
+protobuf==4.25.3
+
+# Parquet/Arrow IO with NumPy 2 support
+pyarrow==16.1.0
+

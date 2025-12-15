@@ -1,0 +1,114 @@
+
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam componentStyle rectangle
+skinparam shadowing false
+skinparam ArrowColor #555555
+skinparam Rectangle {
+  BorderColor #0EA5E9
+  FontColor   #0F172A
+}
+skinparam Note {
+  BackgroundColor #F8FAFC
+  BorderColor #CBD5E1
+}
+left to right direction
+
+' ========== Event & Feature Ingestion ==========
+queue "Kafka\n(txn.payments.v1)" as KAFKA
+component "feature_updator\n(streaming/)" as FEATUP
+database "Redis\n(account_txn_stats:*)" as REDIS
+
+KAFKA --> FEATUP : consume payments
+FEATUP --> REDIS : update online\nfeatures (JSON)
+
+' ========== Decisioning / Storage ==========
+component "model_server\n(MLflow model)" as MS
+component "risk_orchestrator\n(serving/)" as ORCH
+database "Postgres\npublic.transactions" as PG
+
+KAFKA --> ORCH : consume payments
+ORCH --> MS : score features
+ORCH --> PG : write decisions\n(created_at, status, ...)
+
+' ========== Training / Reference ==========
+cloud "S3 Bucket\n(training parquet)" as S3
+component "Offline Training\n(ETL/Notebooks)" as TRN
+TRN --> S3 : write\ntransactions_labeled_ts.parquet
+
+' ========== Orchestration ==========
+component "Airflow\n(monitoring_dag.py)" as AIR
+
+' ========== Evidently Jobs ==========
+package "Evidently Jobs (/monitoring/jobs)" as JOBS {
+  component "Data Quality" as DQ
+  component "Offline Drift" as DR
+  component "Target Drift" as TD
+  component "Online Parity" as PA
+}
+
+' ========== Outputs ==========
+folder "HTML Reports\n/monitoring/dashboards/*.html" as HTML
+folder "Textfile Metrics\n/monitoring/metrics/*.prom" as PROMTXT
+
+' ========== Obs Stack ==========
+component "Static Web Server\n(:8600)" as WEB
+component "Node Exporter\n(textfile @ :9100)" as NEXP
+component "Prometheus\n(:9090)" as PROM
+component "Grafana\n(:3000)" as GRAF
+
+' ---------- Data to Jobs ----------
+S3 --> DQ
+S3 --> DR
+S3 --> TD
+
+REDIS --> PA : sample online\nfeature blobs
+
+' ---------- Scheduling ----------
+AIR --> DQ : hourly/daily
+AIR --> DR
+AIR --> TD
+AIR --> PA
+
+' ---------- Job Outputs ----------
+DQ --> HTML
+DR --> HTML
+TD --> HTML
+
+DQ --> PROMTXT
+DR --> PROMTXT
+TD --> PROMTXT
+PA --> PROMTXT
+
+' ---------- Serving Outputs ----------
+HTML --> WEB
+PROMTXT --> NEXP
+NEXP --> PROM
+PROM --> GRAF : datasource (Prom)
+
+' ---------- Business Dashboard ----------
+PG --> GRAF : datasource (Postgres)
+
+' ---------- Notes ----------
+note bottom of JOBS
+All jobs read config:
+  /monitoring/config/monitoring.yaml
+and write:
+  • HTML → /monitoring/dashboards/
+  • .prom → /monitoring/metrics/
+end note
+
+legend right
+  == Pipelines ==
+  • Kafka → risk_orchestrator → Postgres (decisions)
+  • feature_updator → Redis (online features)
+  • Training → S3 (reference parquet)
+  == Monitoring ==
+  • Airflow runs Evidently jobs
+  • HTML via dashboards_server (:8600)
+  • Metrics: node-exporter → Prometheus → Grafana
+  == Grafana ==
+  • Prometheus panels = health
+  • Postgres panels = business activity
+endlegend
+@enduml

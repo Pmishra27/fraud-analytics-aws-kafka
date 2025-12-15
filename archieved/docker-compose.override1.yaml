@@ -1,0 +1,13 @@
+services:
+  zookeeper:
+    healthcheck:
+      # zkCli is bundled; does a real query without needing nc/ruok
+      test: ["CMD-SHELL", "/opt/bitnami/zookeeper/bin/zkCli.sh -server 127.0.0.1:2181 ls / >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+
+  kafka:
+    depends_on:
+      zookeeper:
+        condition: service_started   # don't wait for healthcheck

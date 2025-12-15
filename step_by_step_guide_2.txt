@@ -1,0 +1,560 @@
+##############################################################################
+Neo4J
+##############################################################################
+1.Installation using WSL-Quick start (Ubuntu / WSL2)
+---------------------------------------------
+
+1.)Add Neo4j APT repo & install
+--------------------------------------
+# Prereqs
+sudo apt-get update
+sudo apt-get install -y curl gnupg apt-transport-https
+
+# Add GPG key & repo (Neo4j 5.x)
+curl -fsSL https://debian.neo4j.com/neotechnology.gpg.key | sudo gpg --dearmor -o /usr/share/keyrings/neo4j.gpg
+echo "deb [signed-by=/usr/share/keyrings/neo4j.gpg] https://debian.neo4j.com stable 5" | sudo tee /etc/apt/sources.list.d/neo4j.list
+
+sudo apt-get update
+sudo apt-get install -y neo4j
+################################################
+
+2.)Set the initial password (before first start)
+----------------------------------------------
+# choose your own strong password
+echo 'neo4j_password' | sudo neo4j-admin dbms set-initial-password <password>
+---------------------------------------
+
+3.)Start & enable service
+-----------------------------------------
+sudo systemctl enable neo4j
+sudo systemctl start neo4j
+sudo systemctl status neo4j --no-pager
+--------------------------------------
+4.)Connect
+
+Browser UI: http://localhost:7474
+Bolt: bolt://localhost:7687
+CLI:
+cypher-shell -u neo4j -p neo4j_password "RETURN 1;"
+--------------------------------------------------------
+First sanity check:
+cypher-shell -u neo4j -p neo4j_password \
+"MERGE (a:Account {account_id:'test1'}) RETURN a.account_id;"
+--------------------------------------------------------------
+===============================================================
+Make it reachable from Windows host (optional)
+
+If you want the Windows browser or your Python app to hit the WSL Neo4j:
+
+Edit /etc/neo4j/neo4j.conf:
+
+# Listen on all interfaces (OK on a dev box; keep firewall tight)
+server.default_listen_address=0.0.0.0
+server.http.listen_address=:7474
+server.bolt.listen_address=:7687
+
+# Optional: allow APOC/GDS unrestricted procedures if you’ll use them
+dbms.security.procedures.unrestricted=apoc.*,gds.*
+dbms.security.procedures.allowlist=apoc.*,gds.*
+
+
+Then:
+
+sudo systemctl restart neo4j
+
+
+From Windows, use the WSL IP (check with ip addr in WSL) or localhost if Windows can access WSL ports directly (usually yes).
+
+==========================================================================================
+
+1.Installing APOC & GDS (plugins) without Docker (optional)
+
+Create plugins dir (if not present):
+
+sudo mkdir -p /var/lib/neo4j/plugins
+sudo chown neo4j:neo4j /var/lib/neo4j/plugins
+
+-----------------------------------------------
+2.Download version-matched JARs for your installed Neo4j 5.x:
+
+apoc-5.x.x-core.jar
+
+neo4j-graph-data-science-*-standalone.jar
+
+Place them in /var/lib/neo4j/plugins/.
+-----------------------------------------------
+3.Ensure these in /etc/neo4j/neo4j.conf:
+
+dbms.security.procedures.unrestricted=apoc.*,gds.*
+dbms.security.procedures.allowlist=apoc.*,gds.*
+server.directories.plugins=/var/lib/neo4j/plugins
+apoc.export.file.enabled=true
+apoc.import.file.enabled=true
+-------------------------------------------------
+4.Restart
+sudo systemctl restart neo4j
+-----------------------------------------------------
+5.verify
+-------
+cypher-shell -u neo4j -p neo4j_password "RETURN apoc.version()"
+cypher-shell -u neo4j -p neo4j_password "CALL gds.version() YIELD version RETURN version"
+
+=================================================================================================
+
+***********************************************************************************************
+Wire it into your current pipeline
+*********************************************************************************************
+Wire it into your current pipeline
+
+Ingestor script (graph/ingestor.py you have): set env vars
+
+export NEO4J_URI=bolt://localhost:7687
+export NEO4J_USER=neo4j
+export NEO4J_PASS=neo4j_password
+python3 graph/ingestor.py
+
+
+Composite provider already working will read graph features if you add the Neo4jProvider.
+
+------------------------------------------------------------
+Common tips / gotchas
+
+Logs: tail -f /var/log/neo4j/neo4j.log
+
+Change password later:
+
+
+cypher-shell -u neo4j -p old_pass "ALTER CURRENT USER SET PASSWORD FROM 'old_pass' TO 'new_pass';"
+
+----------------------------
+Start/stop:
+------------------
+sudo systemctl start neo4j
+sudo systemctl stop neo4j
+------------------------------------------------
+Uninstall (if needed):
+-------------------------
+sudo apt-get remove --purge -y neo4j
+===============================================================================================
+
+
+
+
+
+
+
+
+
+
+
+
+
+============================================================================================
+
+If neo4j is not accepting
+Step-by-step: reset the Neo4j password (Neo4j 5.x)
+
+a.)Make sure you’re talking to the local service & it’s running
+-----------------
+sudo systemctl status neo4j --no-pager
+# (Optional) see recent logs if status isn’t “active (running)”
+sudo journalctl -u neo4j -n 100 --no-pager
+------------------
+b)Stop Neo4j and wipe the stored auth file
+---------------
+sudo systemctl stop neo4j
+sudo rm -f /var/lib/neo4j/data/dbms/auth*
+------------------------
+c)Set a fresh initial password
+-----------------------------
+# pick the password you want; quoting protects special chars
+sudo neo4j-admin dbms set-initial-password 'Krishna#1234'
+-----------------------------
+# pick the password you want; quoting protects special chars
+sudo neo4j-admin dbms set-initial-password 'Krishna#1234'
+----------------------------------------
+d)Start Neo4j again
+sudo systemctl start neo4j
+------------------------------
+e)Connect with cypher-shell (be explicit about address)
+cypher-shell -a bolt://localhost:7687 -u neo4j -p 'Krishna#1234' --encryption=false "RETURN 1;"
+
+You should see:
+1
+-------------------------------------------------
+====================================
+If it still says “unauthorized”
+
+Wrong instance / port: Ensure your shell hits the WSL service (not a Windows Desktop instance). Use -a bolt://127.0.0.1:7687 explicitly.
+
+Config requires TLS: Try dropping --encryption=false. If you enabled TLS in /etc/neo4j/neo4j.conf, either provide certificates or temporarily disable TLS:
+
+-----------------------------------
+# /etc/neo4j/neo4j.conf
+server.bolt.tls_level=DISABLED
+----------------------------------
+Then sudo systemctl restart neo4j and try cypher-shell again.
+
+Service not ready yet: Wait a few seconds after start and retry. Check logs:
+---------------------------------------------------
+tail -n +1 -f /var/log/neo4j/neo4j.log
+-----------------------------------------
+Auth disabled in config (rare): If dbms.security.auth_enabled=false was set, re-enable it (set to true) and restart; then repeat the reset steps.
+---------------------------
+Quick sanity check after login
+--------------------------------
+cypher-shell -u neo4j -p 'Krishna#1234' "CALL db.info() YIELD name, version RETURN name, version;"
+
+==============================================================================================================================================
+
+*******
+*******
+
+
+=========================================================================================================================================
+
+***************After Successful login into Neo4j****************
+=====================================================================
+
+Get Neo4j version
+----------------
+CALL dbms.components()
+YIELD name, versions, edition
+RETURN name, versions[0] AS version, edition;
+---------------------------------------------
+See basic DB info (columns that exist in v5)
+---------------------------------------------
+
+CALL db.info()
+YIELD name, role, address, currentStatus, requestedStatus, default
+RETURN name, role, address, currentStatus, requestedStatus, default;
+---------------------------------------------------------
+
+Other handy checks
+---------------------
+SHOW DATABASES;
+SHOW PROCEDURES YIELD name WHERE name STARTS WITH 'db.' RETURN name;
+SHOW FUNCTIONS  YIELD name WHERE name STARTS WITH 'db.' RETURN name;
+-------------------------------------------------------------------------
+
+
+============================================================================
+If browser is not reachable yet
+===================================
+
+A) Make the Neo4j Browser (7474) reachable
+
+Check the service
+---------------------------
+sudo systemctl status neo4j --no-pager
+
+-------------------------------
+Enable/confirm the HTTP connector & bind addresses
+
+Open the config:
+
+sudo nano /etc/neo4j/neo4j.conf
+--------------------------------------------
+Ensure these lines exist (uncomment or add them):
+-------------------------------------------------
+# listen on all interfaces (safe on a dev box)
+server.default_listen_address=0.0.0.0
+
+# HTTP browser
+server.http.enabled=true
+server.http.listen_address=:7474
+
+# Bolt
+server.bolt.listen_address=:7687
+----------------------------------------------------------
+Save, then restart:
+sudo systemctl restart neo4j
+---------------------------------
+Test from inside WSL
+# should return HTTP headers (200/302)
+curl -I http://localhost:7474
+-------------------------------------
+Open from Windows
+
+Try: http://localhost:7474
+
+If that still fails, get WSL’s IP and use it
+ip -brief addr | grep eth0
+
+Then open http://<that-ip>:7474 in your Windows browser.
+
+======================================================================
+B) Run Cypher the right way
+
+Those CALL ... statements must be executed via cypher-shell.
+
+One-shot command:
+
+cypher-shell -a bolt://localhost:7687 -u neo4j -p 'Krishna#1234' --encryption=false \
+  -c "CALL dbms.components() YIELD name, versions, edition RETURN name, versions[0] AS version, edition;"
+-----------------------------------------------------------------------------
+
+Interactive shell (then type queries at the neo4j@neo4j> prompt):
+
+cypher-shell -a bolt://localhost:7687 -u neo4j -p 'Krishna#1234' --encryption=false
+
+---------------------------
+Then, inside the shell:
+
+CALL db.info()
+YIELD name, role, address, currentStatus, requestedStatus, default
+RETURN name, role, address, currentStatus, requestedStatus, default;
+------------------------------------------------------
+# Is Neo4j listening on 7474 and 7687?
+ss -ltnp | grep -E '7474|7687'
+
+# Recent logs
+sudo journalctl -u neo4j -n 200 --no-pager
+tail -n 200 /var/log/neo4j/neo4j.log
+-------------------------------------------------------
+
+============================================================
+
+******************Error Handling in neo4j config*****************
+================================================================
+Neo4j failed to start: duplicate server.http.listen_address
+
+Your status shows:
+
+Error: server.http.listen_address declared multiple times.
+----------------------------------------------------------
+Fix it
+----------------------------------------
+# See duplicates and their line numbers
+grep -n '^[[:space:]]*server.http.listen_address' /etc/neo4j/neo4j.conf
+
+# Edit once, keep ONLY ONE of these lines in the file:
+sudo nano /etc/neo4j/neo4j.conf
+----------------------------------------
+
+Minimal, working dev settings (one copy each):
+
+server.default_listen_address=0.0.0.0
+
+server.http.enabled=true
+server.http.listen_address=:7474
+
+server.bolt.listen_address=:7687
+
+
+Make sure there aren’t commented + uncommented duplicates later in the file.
+---------------------------------------------------------
+Restart & verify
+
+sudo systemctl restart neo4j
+sudo systemctl status neo4j --no-pager
+
+# Should show “HTTP enabled on localhost:7474”
+# Check listeners:
+ss -ltnp | grep -E '7474|7687'
+
+# Quick HTTP check from WSL:
+curl -I http://localhost:7474
+------------------------------------------------------------------
+
+Open the browser
+
+From Windows: open http://localhost:7474/
+
+If that still doesn’t load, get WSL’s IP and try it:
+
+ip -brief addr | grep eth0   # take the IP
+
+Then open http://<that-ip>:7474/ in your browser.
+-------------------------------------------------
+
+Quick sanity queries (after it’s up)
+
+cypher-shell -a bolt://localhost:7687 -u neo4j -p 'Krishna#1234' --encryption=false -c "RETURN 1;"
+cypher-shell -a bolt://localhost:7687 -u neo4j -p 'Krishna#1234' --encryption=false -c "SHOW DATABASES;"
+cypher-shell -a bolt://localhost:7687 -u neo4j -p 'Krishna#1234' --encryption=false -c "CALL dbms.components() YIELD name, versions, edition RETURN name, versions[0] AS version, edition;"
+------------------------------------------------------------
+If anything still errors, paste:
+sudo journalctl -u neo4j -n 200 --no-pager
+tail -n 200 /var/log/neo4j/neo4j.log
+-----------------------------------------------------------
+
+More error Handling
+----------------------------------------------------------
+
+🔧 Fix step by step
+
+Search for duplicates:
+-----------------------------
+
+grep -n 'server.http.listen_address' /etc/neo4j/neo4j.conf
+
+----------------------------------------------------------
+
+Edit the config:
+
+sudo nano /etc/neo4j/neo4j.conf
+------------------------------------
+Keep only one line, like this:
+
+server.http.listen_address=:7474
+-----------------------------------------
+Make sure other network lines look like this (only one copy each):
+server.default_listen_address=0.0.0.0
+server.bolt.listen_address=:7687
+-----------------------------------------------------
+Save & restart:
+sudo systemctl restart neo4j
+sudo systemctl status neo4j --no-pager
+
+-----------------------------------------------------
+✅ Test after restart
+
+Check service logs:
+sudo journalctl -u neo4j -n 50 --no-pager
+-------------------------------------------
+Verify listeners:
+-----------------------------
+ss -ltnp | grep -E '7474|7687'
+------------------------------------
+Browser: open
+👉 http://localhost:7474/ (on the Linux side)
+👉 or http://172.23.234.75:7474/ (from Windows browser, since that’s your WSL IP).
+---------------------------------------------------------------------
+
+If error Persists
+
+1.Check detailed logs
+
+sudo neo4j-admin server validate-config --verbose
+
+2 Rectify error
+
+3.Start Neo4j (since the last attempt failed):
+sudo systemctl start neo4j
+sudo systemctl status neo4j --no-pager
+
+4.If it doesn’t start, get detailed logs:
+
+# Recent service logs
+journalctl -u neo4j -e --no-pager
+
+# Neo4j server logs
+sudo tail -n 200 /var/log/neo4j/neo4j.log
+
+5.Test Bolt (Cypher) is working — don’t paste Cypher straight into bash; run it via cypher-shell:
+
+cypher-shell -a bolt://localhost:7687 -u neo4j -p 'Krishna#1234' --encryption=false \
+"CALL dbms.components() YIELD name, versions, edition RETURN name, versions[0] AS version, edition;"
+
+6.est HTTP UI
+Open a browser on your Windows host to: http://localhost:7474/
+Login with user neo4j / password Krishna#1234.
+
+7.Sanity query:
+cypher-shell -u neo4j -p 'Krishna#1234' --encryption=false "RETURN 1 AS ok;"
+======================================================================================
+************************************
+Connecting through Browser
+*********************************
+Do this in the Browser tab:
+
+In the blue banner click :server connect (or type it in the top command box and press ▶).
+
+In the dialog, enter:
+
+URL: bolt://localhost:7687
+
+Username: neo4j
+
+Password: Krishna#1234
+
+Leave encryption off (default is fine).
+
+Connect. Then run SHOW DATABASES; again.
+
+If it still says BoltConnectionError, check these quick things:
+
+Confirm Bolt is reachable from Windows (outside WSL):
+Open PowerShell on Windows and run:
+
+Test-NetConnection -ComputerName localhost -Port 7687
+
+TcpTestSucceeded : True means the port is open.
+-----------------------------------------
+
+Make sure the listeners are bound to all interfaces (you already set the global default):
+In /etc/neo4j/neo4j.conf, you can explicitly set and uncomment these, then restart:
+
+server.default_listen_address=0.0.0.0
+server.http.enabled=true
+server.http.listen_address=:7474
+server.bolt.enabled=true
+server.bolt.tls_level=DISABLED
+server.bolt.listen_address=:7687
+
+
+-----------------------------
+Restart & recheck:
+
+sudo systemctl restart neo4j
+sudo systemctl status neo4j --no-pager
+-------------------------------
+In WSL, you can also verify:
+ss -ltnp | grep -E '7474|7687'
+-----------------------------------
+
+Clear Browser cache for localhost: the Browser sometimes caches failed sessions. Try a private window or clear site data for http://localhost:7474.
+
+Pick the right DB in Browser: after connecting, use the DB selector (left sidebar) to choose neo4j (not only system) if you want to run your app data queries.
+
+---------------------------------------------
+
+
+
+
+
+
+2.Installation Using Docker
+-------------------------------------------------
+1) Add Neo4j to docker-compose
+
+Append this service to your existing docker-compose.yml:
+-----------------------------------------------------------
+  neo4j:
+    image: neo4j:5.20-community
+    container_name: neo4j
+    environment:
+      NEO4J_AUTH: neo4j/neo4j_password   # <<< change me
+      NEO4J_PLUGINS: '["apoc", "gds"]'
+      NEO4J_dbms_security_procedures_unrestricted: "apoc.*,gds.*"
+      NEO4J_apoc_export_file_enabled: "true"
+      NEO4J_apoc_import_file_enabled: "true"
+      NEO4J_db_tx_state_memory_allocation: "ON_HEAP"
+    ports:
+      - "7474:7474"   # HTTP UI
+      - "7687:7687"   # Bolt
+    volumes:
+      - neo4j_data:/data
+      - neo4j_logs:/logs
+      - neo4j_import:/var/lib/neo4j/import
+      - neo4j_plugins:/plugins
+    healthcheck:
+      test: ["CMD", "bash", "-lc", "cypher-shell -u neo4j -p neo4j_password 'RETURN 1' > /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  neo4j_data:
+  neo4j_logs:
+  neo4j_import:
+  neo4j_plugins:
+
+------------------------------------------------------------------------------
+step2:
+-----------
+docker compose up -d neo4j
+# UI: http://localhost:7474  (user: neo4j / pass: neo4j_password)
+------------------------------------------------------
+

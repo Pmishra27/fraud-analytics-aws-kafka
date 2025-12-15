@@ -1,0 +1,6 @@
+ docker compose exec feature_updator \
+  python /app/simulation/send_payment.py \
+  --bootstrap kafka:9092 \
+  --topic txn.payments.v1 \
+  --rate 5 \
+  --limit 200

@@ -1,0 +1,15 @@
+{
+  "type":"record","name":"Payment","namespace":"fraud",
+  "fields":[
+    {"name":"txn_id","type":"string"},
+    {"name":"account_id","type":"string"},
+    {"name":"amount","type":"double"},
+    {"name":"currency","type":"string"},
+    {"name":"channel","type":{"type":"enum","name":"Channel","symbols":["UPI","CARD","NETBANKING"]}},
+    {"name":"merchant_id","type":["null","string"],"default":null},
+    {"name":"txn_ts","type":"long"},
+    {"name":"ip","type":["null","string"],"default":null},
+    {"name":"device_id","type":["null","string"],"default":null},
+    {"name":"geo_country","type":["null","string"],"default":null}
+  ]
+}

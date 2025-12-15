@@ -1,0 +1,18 @@
+confluent-kafka==2.4.0
+redis==5.0.4
+python-dotenv==1.0.1
+
+numpy==2.1.2
+pandas==2.2.3
+
+feast==0.53.0
+PyYAML==6.0.1
+grpcio==1.62.2
+protobuf==4.25.3
+
+# Parquet/Arrow IO with NumPy 2 support
+pyarrow==16.1.0
+
+faker==25.2.0
+fastavro==1.9.7
+boto3==1.28.39

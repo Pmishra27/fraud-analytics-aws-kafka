@@ -1,0 +1,100 @@
+# docker-compose.override.yml
+
+services:
+  # =======================
+  # ZOOKEEPER
+  # =======================
+  zookeeper:
+    environment:
+      # Allow 4-letter word commands like ruok/stat for debugging
+      ZOO_4LW_COMMANDS_WHITELIST: "ruok,stat,conf,isro"
+    healthcheck:
+      # Verify responsiveness using zkCli
+      test: ["CMD-SHELL", "/opt/bitnami/zookeeper/bin/zkCli.sh -server 127.0.0.1:2181 ls / >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+    restart: unless-stopped
+
+  # =======================
+  # KAFKA
+  # =======================
+  kafka:
+    depends_on:
+      zookeeper:
+        condition: service_healthy
+    healthcheck:
+      # Use Kafka CLI instead of nc to verify broker readiness
+      test: ["CMD-SHELL", "/opt/bitnami/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server 127.0.0.1:9092 >/dev/null 2>&1"]
+      interval: 10s       # how often to run the check
+      timeout: 10s        # allow up to 10s for response
+      retries: 30         # give it several attempts
+      start_period: 90s   # wait 1.5 minutes before starting health checks
+    restart: unless-stopped
+
+  # =======================
+  # KAFKA INIT (TOPIC CREATION)
+  # =======================
+  kafka-init:
+    depends_on:
+      kafka:
+        condition: service_healthy
+    restart: "no"
+
+  # =======================
+  # KAFKA UI
+  # =======================
+  kafka-ui:
+    depends_on:
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget --spider -q http://localhost:8080 || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+    restart: unless-stopped
+
+  # =======================
+  # REDIS
+  # =======================
+  redis:
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  # =======================
+  # POSTGRES
+  # =======================
+  postgres:
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  # =======================
+  # NEO4J
+  # =======================
+  neo4j:
+    healthcheck:
+      test: ["CMD-SHELL", "cypher-shell -u neo4j -p $${NEO4J_AUTH#neo4j/} 'RETURN 1;' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  # =======================
+  # MLFLOW
+  # =======================
+  mlflow:
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:5000/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped

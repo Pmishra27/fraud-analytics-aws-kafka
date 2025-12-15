@@ -1,0 +1,14 @@
+artifact_uri: file:///mnt/c/Users/Hp/Preplaced/Fraud-Analytics-Bank/fraud-analytics-aws-kafka/mlruns/978089104140670448/9cd56c1c2c324911b543e0b0b46f58c4/artifacts
+end_time: 1759454550606
+entry_point_name: ''
+experiment_id: '978089104140670448'
+lifecycle_stage: active
+run_id: 9cd56c1c2c324911b543e0b0b46f58c4
+run_name: vaunted-toad-332
+source_name: ''
+source_type: 4
+source_version: ''
+start_time: 1759454550075
+status: 3
+tags: []
+user_id: rangammishra

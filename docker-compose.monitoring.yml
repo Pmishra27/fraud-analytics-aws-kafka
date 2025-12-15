@@ -1,0 +1,133 @@
+name: fraud-analytics
+
+services:
+  # --- One-time/init ---
+  airflow-init:
+    image: apache/airflow:2.9.3
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        pip install --no-cache-dir -r /opt/airflow/monitoring/requirements.txt
+        airflow db init
+        airflow users create \
+          --username admin --password admin \
+          --firstname a --lastname d \
+          --role Admin --email admin@example.com || true
+    environment:
+      - AIRFLOW__CORE__LOAD_EXAMPLES=False
+      - AIRFLOW__CORE__EXECUTOR=LocalExecutor
+    volumes:
+      - ./monitoring:/opt/airflow/monitoring
+      - ./monitoring/airflow/dags:/opt/airflow/dags
+    profiles: ["monitoring"]
+
+  # --- Airflow Webserver (UI on host:8088) ---
+  airflow-webserver:
+    image: apache/airflow:2.9.3
+    command: webserver
+    environment:
+      - AIRFLOW__CORE__EXECUTOR=LocalExecutor
+    ports:
+      - "8088:8080"
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+    volumes:
+      - ./monitoring:/opt/airflow/monitoring
+      - ./monitoring/airflow/dags:/opt/airflow/dags
+      - ./monitoring/dashboards:/opt/airflow/monitoring/dashboards
+      - ./features:/opt/airflow/features
+      - ./training:/app/training:ro
+    networks: [fraud-net]
+    profiles: ["monitoring"]
+
+  # --- Airflow Scheduler ---
+  airflow-scheduler:
+    image: apache/airflow:2.9.3
+    command: scheduler
+    environment:
+      - AIRFLOW__CORE__EXECUTOR=LocalExecutor
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+      airflow-webserver:
+        condition: service_started
+    volumes:
+      - ./monitoring:/opt/airflow/monitoring
+      - ./monitoring/airflow/dags:/opt/airflow/dags
+      - ./monitoring/dashboards:/opt/airflow/monitoring/dashboards
+      - ./features:/opt/airflow/features
+    networks: [fraud-net]
+    profiles: ["monitoring"]
+
+  # --- Evidently runner (Prometheus exporter on :8005) ---
+  monitoring:
+    build:
+      context: .
+      dockerfile: monitoring/docker/Dockerfile
+    container_name: fraud-monitoring
+    env_file: [.env]
+    working_dir: /app
+    environment:
+      - SCHEDULE_SECONDS=3600
+      - EXPORTER_ENABLED=true
+      - EXPORTER_PORT=8005
+      - MONITORING_CONFIG=/app/monitoring/config/monitoring.yaml
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
+      - AWS_DEFAULT_REGION=ap-south-1
+    volumes:
+      - ./monitoring/config:/app/monitoring/config:ro
+      - ./monitoring/dashboards:/app/monitoring/dashboards
+      - ./features:/app/features:ro
+      #- ./monitoring:/opt/airflow/monitoring
+    ports:
+      - "8005:8005"
+    networks: [fraud-net]
+    profiles: ["monitoring"]
+
+  # --- Prometheus (UI on :9090) ---
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.retention.time=15d"
+      - "--web.enable-lifecycle"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "9090:9090"
+    depends_on:
+      monitoring:
+        condition: service_started
+    networks: [fraud-net]
+    profiles: ["monitoring"]
+
+  # --- Grafana (UI on :3000 / admin:admin by default) ---
+  grafana:
+    image: grafana/grafana:11.2.0
+    environment:
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER:-admin}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin}
+      - GF_SERVER_ROOT_URL=%(protocol)s://%(domain)s/
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+    depends_on:
+      prometheus:
+        condition: service_started
+    networks: [fraud-net]
+    profiles: ["monitoring"]
+
+networks:
+  fraud-net: {}
+
+volumes:
+  prometheus-data: {}
+  grafana-data: {}

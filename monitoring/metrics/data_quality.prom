@@ -1,0 +1,4 @@
+fraud_data_quality_score 1.0
+fraud_dq_row_count 3000
+fraud_dq_missing_rate 0.0
+fraud_dq_last_ingest_ts_seconds 1759974522

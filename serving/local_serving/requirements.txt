@@ -1,0 +1,11 @@
+# serving/local_serving/requirements.txt
+fastapi
+uvicorn
+pydantic
+pandas
+numpy
+mlflow
+redis
+confluent-kafka
+python-dotenv
+pyyaml

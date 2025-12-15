@@ -1,0 +1,3 @@
+features=['amount', 'txn_count_1h', 'txn_sum_1h', 'zscore_amount', 'acct_age_days', 'device_diversity_7d']
+best_iteration=28
+auc=0.663167

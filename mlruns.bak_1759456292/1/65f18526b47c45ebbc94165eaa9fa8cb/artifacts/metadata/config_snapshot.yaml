@@ -1,0 +1,31 @@
+data:
+  train_parquet: s3://fraud-analytics-bank-rangammishra-20250827070044/training/transactions_labeled.parquet
+schema:
+  label: label
+  features:
+  - amount
+  - txn_count_1h
+  - txn_sum_1h
+  - zscore_amount
+  - acct_age_days
+  - device_diversity_7d
+train:
+  test_size: 0.2
+  random_state: 42
+xgb_params:
+  objective: binary:logistic
+  max_depth: 6
+  eta: 0.07
+  subsample: 0.8
+  colsample_bytree: 0.8
+num_boost_round: 300
+eval:
+  decision_threshold: 0.5
+mlflow:
+  tracking_uri: http://127.0.0.1:5000
+  experiment: fraud_xgb
+  run_name: xgb_baseline
+  registry_model_name: fraud_xgb_model
+  initial_stage: Staging
+  env: dev
+  artifact_root: s3://fraud-analytics-bank-rangammishra-20250827070044/mlflow/

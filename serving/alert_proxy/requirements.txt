@@ -1,0 +1,8 @@
+fastapi==0.112.2
+uvicorn==0.30.6
+redis==5.0.7
+psycopg2-binary==2.9.9
+confluent-kafka==2.5.0
+prometheus-client>=0.20.0
+
+

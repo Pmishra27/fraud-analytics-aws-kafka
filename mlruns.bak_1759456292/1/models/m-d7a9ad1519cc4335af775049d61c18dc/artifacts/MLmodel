@@ -1,0 +1,37 @@
+artifact_path: /mnt/c/Users/Hp/Preplaced/Fraud-Analytics-Bank/fraud-analytics-aws-kafka/mlruns/1/models/m-d7a9ad1519cc4335af775049d61c18dc/artifacts
+flavors:
+  python_function:
+    data: model.xgb
+    env:
+      conda: conda.yaml
+      virtualenv: python_env.yaml
+    loader_module: mlflow.xgboost
+    python_version: 3.12.3
+  xgboost:
+    code: null
+    data: model.xgb
+    model_class: xgboost.sklearn.XGBClassifier
+    model_format: xgb
+    xgb_version: 3.0.4
+is_signature_from_type_hint: false
+mlflow_version: 3.3.2
+model_id: m-d7a9ad1519cc4335af775049d61c18dc
+model_size_bytes: 777124
+model_uuid: m-d7a9ad1519cc4335af775049d61c18dc
+prompts: null
+run_id: 65f18526b47c45ebbc94165eaa9fa8cb
+saved_input_example_info:
+  artifact_path: input_example.json
+  pandas_orient: split
+  serving_input_path: serving_input_example.json
+  type: dataframe
+signature:
+  inputs: '[{"type": "double", "name": "amount", "required": true}, {"type": "long",
+    "name": "txn_count_1h", "required": true}, {"type": "double", "name": "txn_sum_1h",
+    "required": true}, {"type": "double", "name": "zscore_amount", "required": true},
+    {"type": "long", "name": "acct_age_days", "required": true}, {"type": "long",
+    "name": "device_diversity_7d", "required": true}]'
+  outputs: '[{"type": "tensor", "tensor-spec": {"dtype": "float32", "shape": [-1]}}]'
+  params: null
+type_hint_from_example: false
+utc_time_created: '2025-09-04 00:31:41.039835'

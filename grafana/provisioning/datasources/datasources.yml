@@ -1,0 +1,41 @@
+# grafana/provisioning/datasources/datasources.yml
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: prom
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    jsonData:
+      timeInterval: 15s
+
+  - name: Fraud Postgres
+    uid: pg_fraud
+    type: grafana-postgresql-datasource
+    access: proxy
+    url: postgres:5432
+    user: ${POSTGRES_USER}
+    database: ${POSTGRES_DB}
+    jsonData:
+      sslmode: "disable"
+      postgresVersion: 1500
+      timeInterval: 1m
+    secureJsonData:
+      password: ${POSTGRES_PASSWORD}
+
+  #serving/rules_api/datasource.yaml
+  - name: Fraud Rules API
+  
+  - name: 'Fraud Analytics Dashboards'
+    orgId: 1
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 10
+    allowUiUpdates: true
+    options:
+      path: /etc/grafana/dashboards
+      # Look for *.json in this directory (your compose already mounts it RW)
+      foldersFromFilesStructure: false
+

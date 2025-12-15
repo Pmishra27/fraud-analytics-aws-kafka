@@ -1,0 +1,21 @@
+# airflow/requirements.txt
+pendulum==3.0.0
+pandas==2.1.4
+pyarrow==16.1.0
+
+evidently
+pydantic
+fastapi
+
+# if you need MLflow inside Airflow, keep skinny:
+mlflow-skinny
+
+xgboost==3.0.5
+kafka-python==2.2.15
+redis==5.0.7
+requests==2.32.3
+
+# New dependencies 
+scikit-learn==1.4.2
+matplotlib==3.8.4
+s3fs==2024.6.1   # only if you read s3://... parquet
